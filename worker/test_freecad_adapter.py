@@ -45,14 +45,74 @@ def freecad_python():
     return path
 
 
-def test_the_freecad_worker_reports_its_version_and_meets_the_contract_claiming_nothing():
+CLAIMED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "inspect"}  # since L11 T2
+
+
+def test_the_freecad_worker_reports_its_version_and_meets_the_contract_claiming_only_what_it_builds():
     w = WorkerProxy(freecad_python())
     try:
         h = w.health()
         assert h["ok"] and h["cad_version"].startswith("FreeCAD 1.1."), h
         m = w.capabilities()
         assert m["adapter"] == "freecad" and m["cad_version"] == h["cad_version"], m
-        assert set(m["operations"].values()) == {"unsupported"} and m["exports"] == [] and m["documents"] == [], m
+        assert {t for t, c in m["operations"].items() if c == "supported"} == CLAIMED, m
+        assert m["exports"] == [] and m["documents"] == ["part"], m
         assert check_adapter(w) == []
+    finally:
+        w.close()
+
+
+def mm(v):
+    return {"value": v, "unit": "mm"}
+
+
+def op(doc, n, kind, params):
+    return {"id": "%s-%d" % (doc, n), "target": {"document": doc}, "type": kind, "params": params, "preconditions": [],
+            "status": "pending", "result": None, "verification": None, "error": None}
+
+
+def build(adapter, doc, steps):
+    """new_part, a sketch and its extrude; returns the inspection's verification."""
+    outs = [adapter.run(op(doc, 0, "new_part", {"name": doc}))]
+    outs += [adapter.run(op(doc, n + 1, kind, {**p, "sketch": "%s-1" % doc} if kind == "extrude" else p)) for n, (kind, p) in enumerate(steps)]
+    assert [o["status"] for o in outs] == ["succeeded"] * len(outs), outs
+    return adapter.run(op(doc, 9, "inspect", {}))["verification"]
+
+
+# Each plane, each sketch kind and each extrude direction; the kernel adapter is the second witness (L11 T2).
+SHAPES = {
+    "plate": [("sketch_rectangle", {"plane": "top", "width": mm(40), "height": mm(20), "center": {"x": mm(30), "y": mm(5)}}),
+              ("extrude", {"depth": mm(10)})],
+    "rod": [("sketch_circle", {"plane": "front", "diameter": mm(12), "center": {"x": mm(5), "y": mm(3)}}),
+            ("extrude", {"depth": mm(25), "direction": "reverse"})],
+    "wedge": [("sketch_polyline", {"plane": "right", "offset": mm(4), "points": [{"x": mm(0), "y": mm(0)}, {"x": mm(0), "y": mm(15)}, {"x": mm(20), "y": mm(0)}]}),
+              ("extrude", {"depth": mm(6), "direction": "mid_plane"})],
+}
+
+
+def test_each_sketch_and_extrude_builds_the_solid_the_kernel_builds():
+    from adapter_kernel import KernelAdapter
+    w, k = WorkerProxy(freecad_python()), KernelAdapter()
+    try:
+        for doc, steps in SHAPES.items():
+            got, want = build(w, doc, steps), build(k, doc, steps)
+            assert got["valid"] and abs(got["volume_mm3"] - want["volume_mm3"]) <= 1e-6 * want["volume_mm3"], (doc, got, want)
+            for end in ("min", "max"):
+                assert all(abs(got["bbox_mm"][end][a] - want["bbox_mm"][end][a]) <= 1e-6 for a in "xyz"), (doc, got, want)
+            assert got["counts"] == want["counts"], (doc, got, want)
+    finally:
+        w.close()
+
+
+def test_a_failed_extrude_leaves_the_document_as_it_was():
+    w = WorkerProxy(freecad_python())
+    try:
+        before = build(w, "plate", SHAPES["plate"])
+        bowtie = {"plane": "top", "points": [{"x": mm(0), "y": mm(0)}, {"x": mm(10), "y": mm(10)}, {"x": mm(10), "y": mm(0)}, {"x": mm(0), "y": mm(10)}]}
+        assert w.run(op("plate", 5, "sketch_polyline", bowtie))["status"] == "succeeded"
+        out = w.run(op("plate", 6, "extrude", {"sketch": "plate-5", "depth": mm(3)}))
+        assert out["status"] == "failed" and out["error"]["code"] == "kernel_error", out
+        after = w.run(op("plate", 10, "inspect", {}))
+        assert after["verification"] == before and "plate-6" not in after["result"]["features"], after
     finally:
         w.close()
