@@ -1,5 +1,7 @@
 # MechForge AI — Enterprise AI Mechanical Engineering Platform
 
+> **Not a status report.** This file describes the original prototype, and much of it never ran: there is no CAD application bridge, and the Overview, Text-to-CAD, Simulation and Verification Center screens were deleted in L10 because they showed work nothing had done. What runs and what each claim rests on is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
+
 MechForge AI is an enterprise-grade AI operating environment for mechanical engineers, CAD specialists, and engineering directors. Built to bridge generative AI with deterministic parametric CAD software (SOLIDWORKS, CATIA, Autodesk Fusion, Siemens NX, Onshape) and independent geometric verification kernels.
 
 ---
