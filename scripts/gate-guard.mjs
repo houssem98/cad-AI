@@ -25,7 +25,7 @@ const PRODUCT = 'cad-AI';
 const prefixed = (diff, dir) => diff.replace(/^(\+\+\+ b|--- a)\//gm, `$1/${dir}/`);
 
 // Files whose job is to fail. Weakening one is the move this guard is for.
-const GATE_FILE = /(\.test\.|\.spec\.|(^|\/)e2e\/|(^|\/)scripts\/[\w-]*(lint|gate|sweep|eval)[\w-]*\.mjs$)/;
+const GATE_FILE = /(\.test\.|\.spec\.|(^|\/)e2e\/|(^|\/)test_[\w-]*\.py$|(^|\/)scripts\/[\w-]*(lint|gate|sweep|eval)[\w-]*\.mjs$)/;
 const ASSERTION = /\b(expect|assert|toBe|toEqual|toThrow|toContain|toHaveLength|toMatch|should)\b|process\.exit\(1\)/;
 // Added, these turn a green run into a green run that proved nothing.
 const MUTED = /\.(skip|todo|only)\s*\(|\bxit\(|\bxdescribe\(/;
@@ -151,8 +151,10 @@ function selfCheck() {
         1, 'a deleted test file is a net assertion loss');
     eq(scan(prefixed(d('e2e/x.e2e.ts', '-  await expect(a).toBeVisible();'), PRODUCT))[0]?.file, `${PRODUCT}/e2e/x.e2e.ts`,
         'the product repo is guarded under its prefix');
+    // L10 T6 C9: the worker's pytest files are gates too.
+    eq(scan(d(`${PRODUCT}/worker/test_adapter_contract.py`, '-    assert m["cad_version"]')).length, 1, 'a Python worker test is guarded');
 
-    console.log('gate-guard self-check: 23 assertions passed');
+    console.log('gate-guard self-check: 24 assertions passed');
 }
 
 const args = process.argv.slice(2);
