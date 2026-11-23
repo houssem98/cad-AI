@@ -45,7 +45,8 @@ def freecad_python():
     return path
 
 
-CLAIMED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "inspect"}  # since L11 T2
+CLAIMED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "inspect",  # since L11 T2
+           "cut", "hole"}  # since L11 T3
 
 
 def test_the_freecad_worker_reports_its_version_and_meets_the_contract_claiming_only_what_it_builds():
@@ -114,5 +115,60 @@ def test_a_failed_extrude_leaves_the_document_as_it_was():
         assert out["status"] == "failed" and out["error"]["code"] == "kernel_error", out
         after = w.run(op("plate", 10, "inspect", {}))
         assert after["verification"] == before and "plate-6" not in after["result"]["features"], after
+    finally:
+        w.close()
+
+
+def run_steps(adapter, doc, steps):
+    """new_part, then each step as <doc>-1, <doc>-2, ...; returns the inspection's verification."""
+    outs = [adapter.run(op(doc, 0, "new_part", {"name": doc}))]
+    outs += [adapter.run(op(doc, n + 1, kind, p)) for n, (kind, p) in enumerate(steps)]
+    assert [o["status"] for o in outs] == ["succeeded"] * len(outs), outs
+    return adapter.run(op(doc, 99, "inspect", {}))["verification"]
+
+
+def plate(doc):
+    return [("sketch_rectangle", {"plane": "top", "width": mm(40), "height": mm(20)}), ("extrude", {"sketch": "%s-1" % doc, "depth": mm(10)})]
+
+
+# Cuts and holes, blind and through; the kernel adapter is the second witness (L11 T3).
+CUTS = {
+    "pocket": plate("pocket") + [("sketch_circle", {"plane": "top", "offset": mm(6), "diameter": mm(8)}),
+                                 ("cut", {"sketch": "pocket-3", "depth": mm(4)})],
+    "slot": plate("slot") + [("sketch_circle", {"plane": "top", "diameter": mm(6), "center": {"x": mm(5), "y": mm(0)}}),
+                             ("cut", {"sketch": "slot-3", "depth": mm(1), "through_all": True})],
+    "drilled": plate("drilled") + [("hole", {"diameter": mm(3.3), "through_all": True,
+                                             "positions": [{"x": mm(-10), "y": mm(0)}, {"x": mm(10), "y": mm(5)}]})],
+    "blind": plate("blind") + [("hole", {"diameter": mm(5), "depth": mm(4), "positions": [{"x": mm(0), "y": mm(0)}]})],
+}
+
+
+def test_each_cut_and_hole_removes_what_the_kernel_removes():
+    from adapter_kernel import KernelAdapter
+    w, k = WorkerProxy(freecad_python()), KernelAdapter()
+    try:
+        for doc, steps in CUTS.items():
+            got, want = run_steps(w, doc, steps), run_steps(k, doc, steps)
+            assert got["valid"] and abs(got["volume_mm3"] - want["volume_mm3"]) <= 1e-6 * want["volume_mm3"], (doc, got, want)
+            for end in ("min", "max"):
+                assert all(abs(got["bbox_mm"][end][a] - want["bbox_mm"][end][a]) <= 1e-6 for a in "xyz"), (doc, got, want)
+            assert got["counts"] == want["counts"], (doc, got, want)
+    finally:
+        w.close()
+
+
+def test_a_cut_or_hole_that_removes_nothing_fails_and_changes_nothing():
+    w = WorkerProxy(freecad_python())
+    try:
+        before = run_steps(w, "p", plate("p"))
+        w.run(op("p", 3, "sketch_circle", {"plane": "top", "diameter": mm(4), "center": {"x": mm(100), "y": mm(0)}}))
+        missed = w.run(op("p", 4, "cut", {"sketch": "p-3", "depth": mm(1), "through_all": True}))
+        assert missed["status"] == "failed" and missed["error"]["code"] == "verification_failed", missed
+        wide = w.run(op("p", 5, "hole", {"diameter": mm(3), "through_all": True, "positions": [{"x": mm(0), "y": mm(0)}, {"x": mm(100), "y": mm(0)}]}))
+        assert wide["status"] == "failed" and wide["error"]["code"] == "verification_failed" and "(100, 0)" in wide["error"]["message"], wide
+        neither = w.run(op("p", 6, "hole", {"diameter": mm(3), "positions": [{"x": mm(0), "y": mm(0)}]}))
+        assert neither["status"] == "failed" and neither["error"]["code"] == "precondition_failed", neither
+        after = w.run(op("p", 99, "inspect", {}))
+        assert after["verification"] == before and not {"p-4", "p-5", "p-6"} & set(after["result"]["features"]), after
     finally:
         w.close()

@@ -7,14 +7,15 @@ last good shape of an invalid feature without raising (L11 T1), so the body's sh
 import FreeCAD as App
 import Part
 
-from adapter import Adapter, PreconditionFailed, outcome
+from adapter import Adapter, PreconditionFailed, VerificationFailed, outcome
 from adapter_contract import TYPES
 
 V = App.Vector
 # The kernel adapter's planes (build123d): x direction and normal. A sketch is placed on these axes rather than on
 # FreeCAD's origin planes, so both adapters build the same solid from the same operation.
 PLANES = {"top": (V(1, 0, 0), V(0, 0, 1)), "front": (V(1, 0, 0), V(0, -1, 0)), "right": (V(0, 1, 0), V(1, 0, 0))}
-SUPPORTED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "inspect"}
+SUPPORTED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "cut", "hole", "inspect"}
+REMOVED_MIN_MM3 = 1e-6  # as the kernel adapter: a cut or hole must remove material where it says
 
 
 def cad_version():
@@ -118,19 +119,91 @@ class FreeCADAdapter(Adapter):
             return s
         return self._change(op, make)
 
-    def create_feature(self, op):  # extrude only: the manifest leaves the other features unsupported
+    def create_feature(self, op):  # extrude, cut and hole; the manifest leaves the other features unsupported
+        return self._change(op, getattr(self, "_" + op["type"])(op))
+
+    @staticmethod
+    def _sketch(d, name):
+        sketch = d["objects"].get(name)
+        if sketch is None or sketch.TypeId != "Sketcher::SketchObject":
+            raise PreconditionFailed("sketch %s does not exist" % name)
+        return sketch
+
+    @staticmethod
+    def _solid(d, what):
+        shape = d["body"].Shape
+        if shape.isNull() or not shape.Solids:
+            raise PreconditionFailed("%s needs a solid first" % what)
+        return shape
+
+    @staticmethod
+    def _removes(shape, tool, what):
+        """Checked before FreeCAD runs the feature, as the kernel adapter checks: the tool must overlap the solid."""
+        if shape.common(tool).Volume <= REMOVED_MIN_MM3:
+            raise VerificationFailed("%s removed no material" % what)
+
+    def _extrude(self, op):
         p = op["params"]
 
         def make(d):
-            sketch = d["objects"].get(p["sketch"])
-            if sketch is None or sketch.TypeId != "Sketcher::SketchObject":
-                raise PreconditionFailed("sketch %s does not exist" % p["sketch"])
             pad = d["body"].newObject("PartDesign::Pad", "Pad")
-            pad.Label, pad.Profile, pad.Length = op["id"], sketch, _mm(p["depth"])
+            pad.Label, pad.Profile, pad.Length = op["id"], self._sketch(d, p["sketch"]), _mm(p["depth"])
             pad.Midplane = p.get("direction") == "mid_plane"
             pad.Reversed = p.get("direction") == "reverse"
             return pad
-        return self._change(op, make)
+        return make
+
+    def _cut(self, op):
+        """A PartDesign Pocket. As in the kernel adapter, a depth cut goes along the sketch's normal; a through-all cut
+        goes both ways."""
+        p = op["params"]
+
+        def make(d):
+            sketch, shape = self._sketch(d, p["sketch"]), self._solid(d, "cut %s" % op["id"])
+            face = Part.Face(sketch.Shape.Wires)
+            normal = sketch.Placement.Rotation.multVec(V(0, 0, 1))
+            if p.get("through_all"):
+                span = shape.BoundBox.DiagonalLength + 1
+                tool = face.translated(normal * -span).extrude(normal * 2 * span)
+            else:
+                tool = face.extrude(normal * _mm(p["depth"]))
+            self._removes(shape, tool, "cut")
+            pocket = d["body"].newObject("PartDesign::Pocket", "Pocket")
+            pocket.Label, pocket.Profile = op["id"], sketch
+            if p.get("through_all"):
+                pocket.Type, pocket.Midplane = "ThroughAll", True
+            else:
+                pocket.Type, pocket.Length, pocket.Reversed = "Length", _mm(p["depth"]), True
+            return pocket
+        return make
+
+    def _hole(self, op):
+        """A PartDesign Hole drilled down from the solid's top face, flat bottomed, at each position, as the kernel adapter
+        drills; its centres are a helper sketch on that face."""
+        p = op["params"]
+        if bool(p.get("through_all")) == ("depth" in p):
+            raise PreconditionFailed("a hole needs exactly one of depth and through_all")
+
+        def make(d):
+            shape = self._solid(d, "hole %s" % op["id"])
+            bb, r = shape.BoundBox, _mm(p["diameter"]) / 2
+            for q in p["positions"]:
+                x, y = _mm(q["x"]), _mm(q["y"])
+                low, high = (bb.ZMin - 1, bb.ZMax + 1) if p.get("through_all") else (bb.ZMax - _mm(p["depth"]), bb.ZMax)
+                self._removes(shape, Part.makeCylinder(r, high - low, V(x, y, low)), "hole at (%g, %g)" % (x, y))
+            centres = d["body"].newObject("Sketcher::SketchObject", "HoleCentres")
+            centres.Label, centres.MapMode = op["id"] + " centres", "Deactivated"
+            centres.Placement = App.Placement(V(0, 0, bb.ZMax), App.Rotation())
+            for q in p["positions"]:
+                centres.addGeometry(Part.Circle(V(_mm(q["x"]), _mm(q["y"]), 0), V(0, 0, 1), r), False)
+            hole = d["body"].newObject("PartDesign::Hole", "Hole")
+            hole.Label, hole.Profile, hole.Diameter, hole.DrillPoint = op["id"], centres, 2 * r, "Flat"
+            if p.get("through_all"):
+                hole.DepthType = "ThroughAll"
+            else:
+                hole.DepthType, hole.Depth = "Dimension", _mm(p["depth"])
+            return hole
+        return make
 
     def inspect_geometry(self, op):
         d = self.docs.get(op["target"]["document"])
