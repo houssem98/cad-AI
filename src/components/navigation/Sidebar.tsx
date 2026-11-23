@@ -5,20 +5,16 @@
 
 import React, { useState } from 'react';
 import {
-  LayoutDashboard,
   Bot,
   Box,
-  FileCode2,
   FileSearch,
   Scan,
   GitFork,
   FileSpreadsheet,
   Cpu,
-  Activity,
   Workflow,
   Clock,
   BookOpen,
-  ShieldCheck,
   Folder,
   Plug,
   Settings,
@@ -63,20 +59,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const mainNavItems: NavItem[] = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'ai-cad-agent', label: 'AI CAD Agent', icon: Bot, badge: 'Active' },
     { id: 'cad-workspace', label: 'CAD Workspace', icon: Box },
-    { id: 'text-to-cad', label: 'Text-to-CAD', icon: FileCode2 },
     { id: 'drawing-to-cad', label: 'Drawing-to-CAD', icon: FileSearch },
     { id: 'reverse-engineering', label: 'Reverse Engineering', icon: Scan },
     { id: 'assembly-intelligence', label: 'Assembly Intelligence', icon: GitFork },
     { id: 'drawing-automation', label: 'Drawing Automation', icon: FileSpreadsheet },
     { id: 'engineering-copilot', label: 'Engineering Copilot', icon: Cpu },
-    { id: 'simulation-intelligence', label: 'Simulation Intelligence', icon: Activity },
     { id: 'automation-studio', label: 'Automation Studio', icon: Workflow },
     { id: 'background-tasks', label: 'Background Tasks', icon: Clock },
     { id: 'knowledge-hub', label: 'Knowledge Hub', icon: BookOpen },
-    { id: 'verification-center', label: 'Verification Center', icon: ShieldCheck },
   ];
 
   const adminNavItems: NavItem[] = [
@@ -110,7 +102,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* 2. Main Navigation List */}
-      <div className="flex-1 overflow-y-auto px-1.5 py-2 space-y-1 text-xs no-scrollbar">
+      <nav aria-label="Modules" className="flex-1 overflow-y-auto px-1.5 py-2 space-y-1 text-xs no-scrollbar">
         {mainNavItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentModule === item.id;
@@ -176,7 +168,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           );
         })}
-      </div>
+      </nav>
 
       {/* 3. Bottom Enterprise Badge */}
       {!isCollapsed ? (

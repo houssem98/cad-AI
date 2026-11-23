@@ -47,6 +47,11 @@ export const EngineeringCopilotView: React.FC = () => {
         </div>
       </div>
 
+      {/* L10 T2: this view shows fixed data, so it says so. */}
+      <p data-testid="demo-label" role="note" className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 text-xs text-amber-200">
+        Demo data: the standards excerpts are fixed sample text, not retrieved from any document. The beam calculator computes from your inputs.
+      </p>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left: Interactive Engineering Calculator */}
         <div className="p-5 bg-graphite-18 border border-graphite-29 rounded-xl space-y-4">
@@ -108,7 +113,7 @@ export const EngineeringCopilotView: React.FC = () => {
             <div>
               <span className="text-neutral-500 block text-[11px]">Tip Displacement Deflection</span>
               <span className="text-lg font-bold text-steel-400">{deflectionMm} mm</span>
-              <span className="text-[10px] text-emerald-400 block mt-0.5">Within L/200 limit</span>
+              <span className={`text-[10px] block mt-0.5 ${deflectionMm <= calcLength / 200 ? 'text-emerald-400' : 'text-amber-400'}`}>{deflectionMm <= calcLength / 200 ? 'Within' : 'Exceeds'} L/200 limit</span>
             </div>
           </div>
 

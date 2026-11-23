@@ -6,12 +6,12 @@ const FALSE_CLAIM = new RegExp([
   'Bridge Connected', 'SolidWorks Bridge', 'Parasolid', 'Dimensions verified', 'All Checks Passed', 'CERTIFIED PASS', 'Euler genus',
   'Euler check verified', 'Manifold Watertight', 'verified B-Rep', 'Rebuild OK', 'bidirectionally linked', 'Hash: 0x', 'FeatID',
   'Von Mises max stress', 'Invariants Verified', 'Connected to local SolidWorks', 'Integrity Verified', 'Checksum Verified',
-  'Operation completed successfully', 'geometric constraints verified', 'Dispatching COM',
+  'Operation completed successfully', 'geometric constraints verified', 'Dispatching COM', 'SOC2', 'ISO 27001',
 ].join('|'), 'i');
 
-async function noClaims(page: Page, where: string) {
+async function noClaims(page: Page, where: string, check = expect) {
   const text = await page.locator('body').innerText();
-  expect(text.match(FALSE_CLAIM)?.[0] ?? null, `false claim on ${where}`).toBeNull();
+  check(text.match(FALSE_CLAIM)?.[0] ?? null, `false claim on ${where}`).toBeNull();
 }
 
 async function walk(page: Page) {
@@ -40,6 +40,24 @@ test('the default workspace claims nothing that no record backs, and labels its 
   await page.goto('/');
   await expect(page.locator('[data-panel="viewport"]').getByText('Preview', { exact: true })).toBeVisible();
   await walk(page);
+});
+
+// Module screens whose data comes from the server or the kernel. Every other screen shows fixed data and must say so (L10 T2).
+const BACKED = ['AI CAD Agent', 'CAD Workspace', 'Drawing-to-CAD', 'Drawing Automation', 'Automation Studio', 'Background Tasks', 'Knowledge Hub'];
+
+test('every module screen claims nothing that no record backs, and a screen of fixed samples says so', async ({ page }) => {
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Modules' });
+  const names = (await nav.getByRole('button').allInnerTexts()).map((s) => s.trim());
+  expect(names).toEqual(expect.arrayContaining(BACKED));
+  for (const name of names) {
+    await nav.getByRole('button', { name, exact: true }).click();
+    await noClaims(page, name, expect.soft);
+    if (!BACKED.includes(name)) await expect.soft(page.getByTestId('demo-label'), `${name} shows fixed data with no demo label`).toBeVisible();
+  }
+  // At the default inputs (3500 N, 80 mm, 50 × 10 mm) the tip deflects 2.08 mm, more than L/200 = 0.4 mm.
+  await nav.getByRole('button', { name: 'Engineering Copilot', exact: true }).click();
+  await expect(page.getByText('Exceeds L/200 limit')).toBeVisible();
 });
 
 test('with a kernel part loaded the workspace claims nothing beyond its record', async ({ page }) => {

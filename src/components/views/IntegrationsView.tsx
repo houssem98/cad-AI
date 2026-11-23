@@ -46,6 +46,11 @@ export const IntegrationsView: React.FC = () => {
         </button>
       </div>
 
+      {/* L10 T2: this view shows fixed data, so it says so. */}
+      <p data-testid="demo-label" role="note" className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 text-xs text-amber-200">
+        Demo data: these adapters, statuses and ping times are fixed samples. No CAD application is connected to this app.
+      </p>
+
       {/* Architecture Topology Diagram Banner */}
       <div className="p-5 bg-graphite-18 border border-graphite-29 rounded-xl space-y-3">
         <div className="font-semibold text-neutral-100 text-xs uppercase tracking-wider">

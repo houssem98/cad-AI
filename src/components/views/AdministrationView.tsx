@@ -32,15 +32,17 @@ export const AdministrationView: React.FC = () => {
           <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
             <Settings className="w-5 h-5 text-steel-400" />
             <span>Enterprise Governance & Administration</span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-tech uppercase bg-steel-500/20 text-steel-400 border border-steel-500/30">
-              SOC2 & ISO 27001
-            </span>
           </h1>
           <p className="text-xs text-neutral-400 mt-1">
             Configure role-based access control (RBAC), immutable CAD operation audit trails, and automated approval gates.
           </p>
         </div>
       </div>
+
+      {/* L10 T2: this view shows fixed data, so it says so. */}
+      <p data-testid="demo-label" role="note" className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 text-xs text-amber-200">
+        Demo data: the users, audit rows and policies below are fixed samples. The real execution records are in the workspace's Operation History.
+      </p>
 
       <div className="flex gap-2 border-b border-graphite-23 pb-2 text-xs">
         <button

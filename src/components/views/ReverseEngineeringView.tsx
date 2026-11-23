@@ -36,6 +36,11 @@ export const ReverseEngineeringView: React.FC = () => {
         </div>
       </div>
 
+      {/* L10 T2: this view shows fixed data, so it says so. */}
+      <p data-testid="demo-label" role="note" className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 text-xs text-amber-200">
+        Demo data: the point cloud, fit result and reconstruction steps below are fixed samples. No scan is read and nothing is reconstructed.
+      </p>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 p-5 bg-graphite-18 border border-graphite-29 rounded-xl space-y-4">
           <div className="flex items-center justify-between">

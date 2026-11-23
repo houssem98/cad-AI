@@ -4,20 +4,16 @@
  */
 
 export type NavigationModule =
-  | 'overview'
   | 'ai-cad-agent'
   | 'cad-workspace'
-  | 'text-to-cad'
   | 'drawing-to-cad'
   | 'reverse-engineering'
   | 'assembly-intelligence'
   | 'drawing-automation'
   | 'engineering-copilot'
-  | 'simulation-intelligence'
   | 'automation-studio'
   | 'background-tasks'
   | 'knowledge-hub'
-  | 'verification-center'
   | 'projects'
   | 'integrations'
   | 'administration';

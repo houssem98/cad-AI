@@ -58,6 +58,11 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         </button>
       </div>
 
+      {/* L10 T2: this view shows fixed data, so it says so. */}
+      <p data-testid="demo-label" role="note" className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 text-xs text-amber-200">
+        Demo data: these projects are fixed samples. Projects are not stored yet.
+      </p>
+
       {/* Search Bar */}
       <div className="max-w-md">
         <input

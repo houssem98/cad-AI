@@ -12,7 +12,6 @@ interface BottomConsoleProps {
   operations?: OperationHistoryRecord[];
   verificationChecks?: VerificationCheckItem[];
   onOpenReport?: () => void;
-  onNavigateVerification?: () => void;
   isOpen?: boolean;
   onToggleOpen?: () => void;
   doc?: DocumentView | null;
@@ -36,7 +35,6 @@ export const BottomConsole: React.FC<BottomConsoleProps> = ({
   operations = INITIAL_OPERATION_HISTORY,
   verificationChecks = INITIAL_VERIFICATION_CHECKS,
   onOpenReport,
-  onNavigateVerification,
   isOpen = true,
   onToggleOpen,
   doc = null,
@@ -192,7 +190,6 @@ export const BottomConsole: React.FC<BottomConsoleProps> = ({
           <button
             onClick={() => {
               if (onOpenReport) onOpenReport();
-              else if (onNavigateVerification) onNavigateVerification();
             }}
             className="flex items-center gap-1.5 px-3 py-1 bg-graphite-1e hover:bg-steel-600 border border-graphite-34 hover:border-steel-500 rounded text-xs font-medium text-neutral-200 hover:text-white transition-colors shadow-sm cursor-pointer group"
           >
