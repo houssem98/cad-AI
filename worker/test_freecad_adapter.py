@@ -1,4 +1,5 @@
 """L11 T1: the FreeCAD adapter, driven through the real worker running in FreeCAD's own Python."""
+import hashlib
 import json
 import os
 import subprocess
@@ -13,8 +14,9 @@ WORKER = Path(__file__).parent / "main.py"
 class WorkerProxy(Adapter):
     """An adapter that forwards each call to a worker process over its stdio protocol."""
 
-    def __init__(self, python):
-        self.proc = subprocess.Popen([python, str(WORKER), "--adapter", "freecad"], stdin=subprocess.PIPE,
+    def __init__(self, python, artifacts=None):
+        extra = ["--artifacts", artifacts] if artifacts else []
+        self.proc = subprocess.Popen([python, str(WORKER), "--adapter", "freecad", *extra], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, text=True, encoding="utf-8")
 
     def _ask(self, msg):
@@ -47,18 +49,19 @@ def freecad_python():
 
 CLAIMED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "inspect",  # since L11 T2
            "cut", "hole",  # since L11 T3
-           "fillet", "chamfer", "modify_dimension"}  # since L11 T4
+           "fillet", "chamfer", "modify_dimension",  # since L11 T4
+           "assign_material", "export", "import"}  # since L11 T5: every operation the schema defines
 
 
-def test_the_freecad_worker_reports_its_version_and_meets_the_contract_claiming_only_what_it_builds():
-    w = WorkerProxy(freecad_python())
+def test_the_freecad_worker_reports_its_version_and_meets_the_contract_claiming_only_what_it_builds(tmp_path):
+    w = WorkerProxy(freecad_python(), str(tmp_path))
     try:
         h = w.health()
         assert h["ok"] and h["cad_version"].startswith("FreeCAD 1.1."), h
         m = w.capabilities()
         assert m["adapter"] == "freecad" and m["cad_version"] == h["cad_version"], m
         assert {t for t, c in m["operations"].items() if c == "supported"} == CLAIMED, m
-        assert m["exports"] == [] and m["documents"] == ["part"], m
+        assert m["exports"] == ["brep", "step"] and m["documents"] == ["part"], m
         assert check_adapter(w) == []
     finally:
         w.close()
@@ -230,5 +233,62 @@ def test_a_bad_edge_fillet_or_change_fails_and_changes_nothing():
         after = w.run(op("q", 99, "inspect", {}))
         assert after["verification"] == before["verification"] and after["result"]["edges"] == before["result"]["edges"], after
         assert not {"q-%d" % n for n in range(10, 15)} & set(after["result"]["features"]), after
+    finally:
+        w.close()
+
+
+def test_an_export_carries_a_reimport_the_kernel_confirms_and_an_import_builds_on(tmp_path):
+    """STEP and BREP from FreeCAD, each read back by FreeCAD (the export's own measurement) and by the kernel adapter (a
+    second witness); then the STEP imported into both adapters, filleted on a named edge and drilled (L11 T5)."""
+    from adapter_kernel import KernelAdapter, _read, _verification as kernel_measure
+    w, k = WorkerProxy(freecad_python(), str(tmp_path)), KernelAdapter(artifact_dir=str(tmp_path))
+    try:
+        made = inspected(w, "taller", EDGES["taller"])
+        mat = w.run(op("taller", 19, "assign_material", {"material": "aluminium_6061"}))
+        assert mat["status"] == "succeeded" and mat["result"]["freecad_material"] == "Aluminum-6061-T6", mat
+        assert w.run(op("taller", 98, "inspect", {}))["result"]["material"] == "aluminium_6061"
+        paths = {}
+        for n, fmt in enumerate(("step", "brep")):
+            out = w.run(op("taller", 20 + n, "export", {"format": fmt}))
+            r, back, want = out["result"], out["verification"], made["verification"]
+            assert out["status"] == "succeeded" and r["format"] == fmt and r["path"].endswith("." + fmt), out
+            assert hashlib.sha256(Path(r["path"]).read_bytes()).hexdigest() == r["sha256"] and r["bytes"] > 0, out
+            assert abs(back["volume_mm3"] - want["volume_mm3"]) <= 1e-4 * want["volume_mm3"] and back["counts"]["solids"] == 1, (fmt, back, want)
+            seen = kernel_measure(_read(r["path"]))
+            assert abs(seen["volume_mm3"] - want["volume_mm3"]) <= 1e-4 * want["volume_mm3"] and seen["counts"]["solids"] == 1, (fmt, seen, want)
+            paths[fmt] = r["path"]
+
+        def chain(a):
+            outs = [a.run(op("imp", 0, "import", {"artifact": paths["step"]}))]
+            first = a.run(op("imp", 98, "inspect", {}))
+            corner = next(e["name"] for e in first["result"]["edges"] if e["center"] == [20, 10, 6])  # a plain 12 mm corner
+            outs += [a.run(op("imp", 1, "fillet", {"edges": [corner], "radius": mm(2)})),
+                     a.run(op("imp", 2, "hole", {"diameter": mm(3), "through_all": True, "positions": [{"x": mm(-10), "y": mm(-5)}]}))]
+            assert [o["status"] for o in outs] == ["succeeded"] * 3, outs
+            return first, a.run(op("imp", 99, "inspect", {}))
+        (g0, g), (x0, x) = chain(w), chain(k)
+        assert g0["result"]["edges"] == x0["result"]["edges"] and g["result"]["edges"] == x["result"]["edges"]
+        g, x = g["verification"], x["verification"]
+        assert g["valid"] and abs(g["volume_mm3"] - x["volume_mm3"]) <= 1e-6 * x["volume_mm3"] and g["counts"] == x["counts"], (g, x)
+        assert x["volume_mm3"] < made["verification"]["volume_mm3"], (x, made)
+    finally:
+        w.close()
+
+
+def test_a_bad_export_or_import_fails_and_makes_no_document(tmp_path):
+    w = WorkerProxy(freecad_python(), str(tmp_path))
+    try:
+        assert w.run(op("e", 0, "new_part", {"name": "e"}))["status"] == "succeeded"
+        junk = tmp_path / "junk.step"
+        junk.write_text("ISO-10303-21;\nnot a step file\n", encoding="ascii")
+        outs = {"empty": w.run(op("e", 1, "export", {"format": "step"})),
+                "broken": w.run(op("j", 0, "import", {"artifact": str(junk)})),
+                "taken": w.run(op("e", 2, "import", {"artifact": str(junk)}))}
+        codes = {name: (o["status"], o["error"]["code"]) for name, o in outs.items()}
+        assert codes == {"empty": ("failed", "precondition_failed"), "broken": ("failed", "kernel_error"),
+                         "taken": ("failed", "precondition_failed")}, outs
+        assert w.run(op("j", 1, "inspect", {}))["result"]["features"] == [], "a failed import left a document"
+        unknown = w.run(op("e", 3, "assign_material", {"material": "unobtainium"}))
+        assert unknown["status"] == "succeeded" and unknown["result"]["freecad_material"] is None, unknown
     finally:
         w.close()

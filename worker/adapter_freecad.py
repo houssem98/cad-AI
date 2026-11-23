@@ -4,7 +4,13 @@ A document is a FreeCAD document holding one PartDesign Body. Each operation run
 aborted when FreeCAD marks any object invalid, so a failed operation leaves the document as it was; FreeCAD keeps the
 last good shape of an invalid feature without raising (L11 T1), so the body's shape alone proves nothing.
 """
+import hashlib
+import re
+import uuid
+from pathlib import Path
+
 import FreeCAD as App
+import Materials
 import Part
 
 from adapter import Adapter, PreconditionFailed, VerificationFailed, outcome
@@ -14,10 +20,12 @@ V = App.Vector
 # The kernel adapter's planes (build123d): x direction and normal. A sketch is placed on these axes rather than on
 # FreeCAD's origin planes, so both adapters build the same solid from the same operation.
 PLANES = {"top": (V(1, 0, 0), V(0, 0, 1)), "front": (V(1, 0, 0), V(0, -1, 0)), "right": (V(0, 1, 0), V(1, 0, 0))}
-SUPPORTED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "cut", "hole", "fillet", "chamfer",
-             "modify_dimension", "inspect"}
+SUPPORTED = set(TYPES)  # since L11 T5
 SOLIDS = {"extrude": "Pad", "cut": "Pocket", "hole": "Hole", "fillet": "Fillet", "chamfer": "Chamfer"}  # operation: PartDesign feature
+NAMED = {*SOLIDS, "import"}  # operations whose solid names edges, as the kernel adapter's snapshots do
+WRITERS = {"step": "exportStep", "brep": "exportBrep"}
 REMOVED_MIN_MM3 = 1e-6  # as the kernel adapter: a cut or hole must remove material where it says
+VOLUME_TOL, BBOX_TOL_MM = 1e-4, 1e-3  # as the kernel adapter: an export counts only when its re-import matches
 
 
 def cad_version():
@@ -63,6 +71,34 @@ def _verification(shape):
             "counts": {"solids": len(shape.Solids), "faces": len(shape.Faces), "edges": len(shape.Edges)}}
 
 
+def _matches(a, b):
+    if abs(a["volume_mm3"] - b["volume_mm3"]) > VOLUME_TOL * abs(b["volume_mm3"]):
+        return False
+    return all(abs(a["bbox_mm"][end][axis] - b["bbox_mm"][end][axis]) <= BBOX_TOL_MM for end in ("min", "max") for axis in "xyz")
+
+
+def _read(path):
+    """A STEP or BREP file as a shape; a file that holds no solid is refused, as the kernel adapter refuses it."""
+    shape = Part.Shape()
+    shape.read(path)
+    if shape.isNull() or not shape.Solids:
+        raise ValueError("%s holds no solid" % Path(path).name)
+    return shape
+
+
+def _norm(name):
+    return re.sub("[^a-z0-9]", "", name.lower().replace("aluminium", "aluminum"))
+
+
+def _library_material(name):
+    """FreeCAD's library material for a material name: the one it names, or else the only one it begins
+    (aluminium_6061 is Aluminum-6061-T6); none when no name or several names fit."""
+    want, mats = _norm(name), Materials.MaterialManager().Materials.values()
+    exact = {m.Name: m for m in mats if _norm(m.Name) == want}
+    starts = {m.Name: m for m in mats if _norm(m.Name).startswith(want)}
+    return next(iter(exact.values())) if exact else next(iter(starts.values())) if len(starts) == 1 else None
+
+
 # Edges are named as the kernel adapter names them, so one operation list means the same edges in both adapters.
 def _edge_center(e):
     return e.valueAt(e.getParameterByLength(e.Length / 2))  # build123d's Edge.center(): halfway along the edge
@@ -91,12 +127,14 @@ def _edge_list(shape, feature):
 
 
 class FreeCADAdapter(Adapter):
-    def __init__(self):
-        # document id -> {"doc": FreeCAD document, "body": its Body, "objects": {operation id: object}, "ops": {operation id: operation}}
+    def __init__(self, artifact_dir=None):
+        # document id -> {"doc": FreeCAD document, "body": its Body, "objects": {operation id: object},
+        # "ops": {operation id: operation}, "material": the name assigned, "default_material": the body's own}
         self.docs = {}
+        self.artifact_dir = artifact_dir
 
     def capabilities(self):
-        return {"adapter": "freecad", "version": "1", "cad_version": cad_version(), "documents": ["part"], "exports": [],
+        return {"adapter": "freecad", "version": "1", "cad_version": cad_version(), "documents": ["part"], "exports": sorted(WRITERS),
                 "operations": {t: "supported" if t in SUPPORTED else "unsupported" for t in TYPES}}
 
     def health(self):
@@ -125,10 +163,12 @@ class FreeCADAdapter(Adapter):
         doc.commitTransaction()
         return out
 
-    def create_part(self, op):
-        name = op["target"]["document"]
-        if name in self.docs:
-            raise PreconditionFailed("document %s already exists" % name)
+    def _free(self, op):
+        if op["target"]["document"] in self.docs:
+            raise PreconditionFailed("document %s already exists" % op["target"]["document"])
+
+    @staticmethod
+    def _new_doc():
         doc = App.newDocument()
         doc.UndoMode = 1
         body = doc.addObject("PartDesign::Body", "Body")
@@ -136,8 +176,67 @@ class FreeCADAdapter(Adapter):
         # leaves a second solid or none (a self-intersecting profile), instead of reporting it built (L11 T2).
         body.AllowCompound = False
         doc.recompute()
-        self.docs[name] = {"doc": doc, "body": body, "objects": {op["id"]: body}, "ops": {}}
+        return {"doc": doc, "body": body, "objects": {}, "ops": {}, "material": None, "default_material": body.ShapeMaterial}
+
+    def create_part(self, op):
+        self._free(op)
+        d = self._new_doc()
+        d["objects"][op["id"]] = d["body"]
+        self.docs[op["target"]["document"]] = d
         return outcome("succeeded", result={"id": op["id"]})
+
+    def import_document(self, op):
+        """The file's solid becomes the base of a new document's Body, so features build on it; it names edges as a
+        feature does. A file with no solid makes no document."""
+        self._free(op)
+        shape = _read(op["params"]["artifact"])
+        d = self._new_doc()
+
+        def make():
+            base = d["doc"].addObject("Part::Feature", "Imported")
+            base.Label, base.Shape = op["id"], shape
+            d["body"].BaseFeature = base
+            return base
+        try:
+            d["objects"][op["id"]] = self._change(d, op["id"], make)
+        except Exception:
+            App.closeDocument(d["doc"].Name)
+            raise
+        d["ops"][op["id"]] = op
+        self.docs[op["target"]["document"]] = d
+        return outcome("succeeded", result={"id": op["id"]})
+
+    def apply_material(self, op):
+        """The name is recorded as given, as the kernel adapter records it, and set on the Body natively when FreeCAD's
+        library holds that material; the result says which, read back from the Body."""
+        d, name = self._doc(op), op["params"]["material"]
+        m = _library_material(name)
+
+        def make():
+            d["body"].ShapeMaterial = m or d["default_material"]
+        self._change(d, op["id"], make)
+        d["objects"][op["id"]], d["material"] = d["body"], name
+        return outcome("succeeded", result={"id": op["id"], "freecad_material": d["body"].ShapeMaterial.Name if m else None})
+
+    def export_document(self, op):
+        d = self._doc(op)
+        shape = d["body"].Shape
+        if shape.isNull() or not shape.Solids:
+            raise PreconditionFailed("the document has no solid to export")
+        if not self.artifact_dir:
+            raise RuntimeError("the worker was started without an artifact folder")
+        fmt = op["params"]["format"]
+        path = Path(self.artifact_dir) / ("%s.%s" % (uuid.uuid4().hex, fmt))
+        getattr(shape, WRITERS[fmt])(str(path))
+        if not path.is_file():
+            raise RuntimeError("FreeCAD did not write %s" % path.name)
+        data = path.read_bytes()
+        result = {"artifact": op["id"], "path": str(path), "format": fmt, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+        back = _verification(_read(str(path)))
+        if not _matches(back, _verification(shape)):
+            return outcome("failed", result=result, verification=back,
+                           error={"code": "verification_failed", "message": "the re-imported %s differs from the part" % fmt})
+        return outcome("succeeded", result=result, verification=back)
 
     def _add(self, op):
         d, kind = self._doc(op), op["type"]
@@ -265,7 +364,7 @@ class FreeCADAdapter(Adapter):
         for name in names:
             feature, _, n = name.partition(":edge:")
             obj = d["objects"].get(feature)
-            if feature not in d["ops"] or d["ops"][feature]["type"] not in SOLIDS or not n.isdigit() or int(n) >= len(obj.Shape.Edges):
+            if feature not in d["ops"] or d["ops"][feature]["type"] not in NAMED or not n.isdigit() or int(n) >= len(obj.Shape.Edges):
                 raise PreconditionFailed("unknown edge %s" % name)
             ref = sorted(obj.Shape.Edges, key=_edge_key)[int(n)]
             matches = [i for i, e in enumerate(base.Edges)
@@ -280,8 +379,8 @@ class FreeCADAdapter(Adapter):
         shape = d["body"].Shape if d else None
         if shape is not None and (shape.isNull() or not shape.Solids):
             shape = None
-        last = next((k for k in reversed(d["ops"]) if d["ops"][k]["type"] in SOLIDS), None) if d else None
-        result = {"features": list(d["objects"]) if d else [], "material": None, "area_mm2": shape.Area if shape else 0,
+        last = next((k for k in reversed(d["ops"]) if d["ops"][k]["type"] in NAMED), None) if d else None
+        result = {"features": list(d["objects"]) if d else [], "material": d["material"] if d else None, "area_mm2": shape.Area if shape else 0,
                   "cylindrical_faces": sum(f.Surface.TypeId == "Part::GeomCylinder" for f in shape.Faces) if shape else 0,
                   "edges": _edge_list(shape, last) if shape else []}
         return outcome("succeeded", result=result, verification=_verification(shape))

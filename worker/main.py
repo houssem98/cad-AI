@@ -82,7 +82,7 @@ def main():
         adapter = KernelAdapter(artifact_dir=a.artifacts)
     elif a.adapter == "freecad":
         from adapter_freecad import FreeCADAdapter  # needs FreeCAD's own Python (L11)
-        adapter = FreeCADAdapter()
+        adapter = FreeCADAdapter(artifact_dir=a.artifacts)
     else:
         adapter = DoubleAdapter(hangs=set(a.hang), fails=set(a.fail), hang_inspect=set(a.hang_inspect))
     serve(adapter, sys.stdin, protocol)
