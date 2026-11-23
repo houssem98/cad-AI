@@ -12,6 +12,8 @@
   },
   "cases": [
     { "name": "valid operation passes", "patch": {}, "refusedAt": null },
+    { "name": "export to a native FreeCAD file passes (L11 T6)", "patch": { "type": "export", "params": { "format": "fcstd" } }, "refusedAt": null },
+    { "name": "export to an unknown format is refused", "patch": { "type": "export", "params": { "format": "obj" } }, "refusedAt": "/params/format" },
     { "name": "missing target is refused", "delete": "target", "refusedAt": "/target" },
     { "name": "unknown type is refused", "patch": { "type": "run_script" }, "refusedAt": "/type" },
     { "name": "missing unit is refused", "patch": { "params": { "sketch": "sk-1", "depth": { "value": 10 } } }, "refusedAt": "/params/depth/unit" },

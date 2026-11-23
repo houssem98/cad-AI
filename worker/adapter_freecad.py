@@ -5,6 +5,8 @@ aborted when FreeCAD marks any object invalid, so a failed operation leaves the 
 last good shape of an invalid feature without raising (L11 T1), so the body's shape alone proves nothing.
 """
 import hashlib
+import json
+import os
 import re
 import uuid
 from pathlib import Path
@@ -23,7 +25,7 @@ PLANES = {"top": (V(1, 0, 0), V(0, 0, 1)), "front": (V(1, 0, 0), V(0, -1, 0)), "
 SUPPORTED = set(TYPES)  # since L11 T5
 SOLIDS = {"extrude": "Pad", "cut": "Pocket", "hole": "Hole", "fillet": "Fillet", "chamfer": "Chamfer"}  # operation: PartDesign feature
 NAMED = {*SOLIDS, "import"}  # operations whose solid names edges, as the kernel adapter's snapshots do
-WRITERS = {"step": "exportStep", "brep": "exportBrep"}
+WRITERS = {"step": "exportStep", "brep": "exportBrep", "fcstd": None}  # fcstd: the document itself, saved natively (L11 T6)
 REMOVED_MIN_MM3 = 1e-6  # as the kernel adapter: a cut or hole must remove material where it says
 VOLUME_TOL, BBOX_TOL_MM = 1e-4, 1e-3  # as the kernel adapter: an export counts only when its re-import matches
 
@@ -84,6 +86,24 @@ def _read(path):
     if shape.isNull() or not shape.Solids:
         raise ValueError("%s holds no solid" % Path(path).name)
     return shape
+
+
+def _save(doc, path):
+    """FreeCAD adds .FCStd to any other file name, so the copy is written under that name and moved to the one asked for."""
+    tmp = path if path.endswith(".FCStd") else path + ".FCStd"
+    doc.saveCopy(tmp)
+    if tmp != path:
+        os.replace(tmp, path)
+
+
+def _reopened(path):
+    """A saved document opened on its own and recomputed: its Body's shape, as FreeCAD loads it."""
+    doc = App.openDocument(path)
+    try:
+        doc.recompute()
+        return next(o for o in doc.Objects if o.TypeId == "PartDesign::Body").Shape.copy()
+    finally:
+        App.closeDocument(doc.Name)
 
 
 def _norm(name):
@@ -227,12 +247,15 @@ class FreeCADAdapter(Adapter):
             raise RuntimeError("the worker was started without an artifact folder")
         fmt = op["params"]["format"]
         path = Path(self.artifact_dir) / ("%s.%s" % (uuid.uuid4().hex, fmt))
-        getattr(shape, WRITERS[fmt])(str(path))
+        if fmt == "fcstd":
+            self._write(d, str(path))
+        else:
+            getattr(shape, WRITERS[fmt])(str(path))
         if not path.is_file():
             raise RuntimeError("FreeCAD did not write %s" % path.name)
         data = path.read_bytes()
         result = {"artifact": op["id"], "path": str(path), "format": fmt, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
-        back = _verification(_read(str(path)))
+        back = _verification(_reopened(str(path)) if fmt == "fcstd" else _read(str(path)))
         if not _matches(back, _verification(shape)):
             return outcome("failed", result=result, verification=back,
                            error={"code": "verification_failed", "message": "the re-imported %s differs from the part" % fmt})
@@ -373,6 +396,36 @@ class FreeCADAdapter(Adapter):
                 raise PreconditionFailed("edge %s no longer exists" % name)
             found.append("Edge%d" % (max(matches, key=lambda i: base.Edges[i].Length) + 1))
         return found
+
+    @staticmethod
+    def _write(d, path):
+        """The document as a native FreeCAD file, carrying each object's operation so a reopened part can still change."""
+        state = {"ops": list(d["ops"].values()), "objects": {k: o.Name for k, o in d["objects"].items()},
+                 "material": d["material"], "default_material": d["default_material"].UUID}
+        d["doc"].Meta = {**d["doc"].Meta, "cad_ai": json.dumps(state)}
+        _save(d["doc"], path)
+
+    def save_checkpoint(self, document, path):
+        self._write(self.docs[document], path)
+
+    def load_checkpoint(self, document, path):
+        """Reopens and recomputes a checkpoint in place of the open document; no path drops the document."""
+        old = self.docs.pop(document, None)
+        if old is not None:
+            App.closeDocument(old["doc"].Name)
+        if path is None:
+            return
+        doc = App.openDocument(path)
+        doc.UndoMode = 1
+        doc.recompute()
+        bad = [o.Label for o in doc.Objects if "Invalid" in o.State]
+        if bad:
+            raise RuntimeError("FreeCAD marked %s invalid on reopening" % ", ".join(bad))
+        state = json.loads(doc.Meta["cad_ai"])
+        self.docs[document] = {"doc": doc, "body": next(o for o in doc.Objects if o.TypeId == "PartDesign::Body"),
+                               "objects": {k: doc.getObject(n) for k, n in state["objects"].items()},
+                               "ops": {o["id"]: o for o in state["ops"]}, "material": state["material"],
+                               "default_material": Materials.MaterialManager().getMaterial(state["default_material"])}
 
     def inspect_geometry(self, op):
         d = self.docs.get(op["target"]["document"])

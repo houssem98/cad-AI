@@ -11,10 +11,13 @@ const inline = (n: any): any =>
       : n && typeof n === 'object' ? Object.fromEntries(Object.entries(n).map(([k, v]) => [k, inline(v)])) : n;
 
 // The agent's tools are the schema as L5 signed it off: a sketch offset (added for STEP-to-CAD, L6 T3) is not offered, which
-// also keeps every recorded request byte for byte the same (human decision, L6 T3).
+// also keeps every recorded request byte for byte the same (human decision, L6 T3); nor, by the same rule, is the native
+// FreeCAD export format (added for L11 T6).
 const AGENT_PARAMS = (params: any) => {
   const { offset, ...properties } = params.properties;
-  return offset ? { ...params, properties } : params;
+  const fcstd = properties.format?.enum.includes('fcstd');
+  if (fcstd) properties.format = { ...properties.format, enum: properties.format.enum.filter((f: string) => f !== 'fcstd') };
+  return offset || fcstd ? { ...params, properties } : params;
 };
 
 // One tool per operation type, its parameters the schema's own params for that type.

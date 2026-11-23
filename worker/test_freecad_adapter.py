@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import subprocess
+import zipfile
 from pathlib import Path
 
 from adapter import Adapter
@@ -36,6 +37,12 @@ class WorkerProxy(Adapter):
         r = self._ask({"kind": "op", "operation": op})
         return {k: r.get(k) for k in ("status", "result", "verification", "error")}
 
+    def save(self, document, path):
+        return self._ask({"kind": "save", "document": document, "path": path})
+
+    def load(self, document, path):
+        return self._ask({"kind": "load", "document": document, "path": path})
+
     def close(self):
         self.proc.stdin.close()
         self.proc.wait(30)
@@ -61,7 +68,7 @@ def test_the_freecad_worker_reports_its_version_and_meets_the_contract_claiming_
         m = w.capabilities()
         assert m["adapter"] == "freecad" and m["cad_version"] == h["cad_version"], m
         assert {t for t, c in m["operations"].items() if c == "supported"} == CLAIMED, m
-        assert m["exports"] == ["brep", "step"] and m["documents"] == ["part"], m
+        assert m["exports"] == ["brep", "fcstd", "step"] and m["documents"] == ["part"], m
         assert check_adapter(w) == []
     finally:
         w.close()
@@ -290,5 +297,43 @@ def test_a_bad_export_or_import_fails_and_makes_no_document(tmp_path):
         assert w.run(op("j", 1, "inspect", {}))["result"]["features"] == [], "a failed import left a document"
         unknown = w.run(op("e", 3, "assign_material", {"material": "unobtainium"}))
         assert unknown["status"] == "succeeded" and unknown["result"]["freecad_material"] is None, unknown
+    finally:
+        w.close()
+
+
+def test_a_part_saved_as_fcstd_reopens_in_a_new_worker_inspected_alike_and_still_changeable(tmp_path):
+    """L11 T6: the checkpoint is a native FreeCAD file. The worker that wrote it is closed; a new one reopens and recomputes
+    it, inspects it identically, and can still change a dimension, because each object's operation travels in the file."""
+    from adapter_kernel import KernelAdapter
+    steps = EDGES["taller"] + [("assign_material", {"material": "aluminium_6061"})]
+    taller = [("modify_dimension", {"parameter": "taller-2.depth", "value": mm(14)})]
+    path = str(tmp_path / "taller.ckpt")
+    w = WorkerProxy(freecad_python(), str(tmp_path))
+    try:
+        before = inspected(w, "taller", steps)
+        assert w.save("taller", path) == {"kind": "saved"}
+        native = w.run(op("taller", 30, "export", {"format": "fcstd"}))
+    finally:
+        w.close()
+    assert zipfile.is_zipfile(path) and "Document.xml" in zipfile.ZipFile(path).namelist()
+    want = before["verification"]["volume_mm3"]
+    assert native["status"] == "succeeded" and native["result"]["path"].endswith(".fcstd") and zipfile.is_zipfile(native["result"]["path"]), native
+    assert abs(native["verification"]["volume_mm3"] - want) <= 1e-4 * want, native
+    w = WorkerProxy(freecad_python(), str(tmp_path))
+    try:
+        assert w.load("taller", path) == {"kind": "loaded"}
+        again = w.run(op("taller", 99, "inspect", {}))
+        box = lambda i: [i["verification"]["bbox_mm"][e][a] for e in ("min", "max") for a in "xyz"]  # noqa: E731
+        no_box = lambda i: {**i, "verification": {**i["verification"], "bbox_mm": None}}  # noqa: E731
+        # Identical, but for the box's floating noise at zero (z min -1.9e-16 before, -4.4e-16 after reopening).
+        assert no_box(again) == no_box(before) and all(abs(p - q) <= 1e-9 for p, q in zip(box(again), box(before))), (again, before)
+        changed = w.run(op("taller", 40, "modify_dimension", taller[0][1]))
+        assert changed["status"] == "succeeded", changed
+        got = w.run(op("taller", 99, "inspect", {}))
+        x = inspected(KernelAdapter(), "taller", steps + taller)
+        g, x = got["verification"], x["verification"]
+        assert abs(g["bbox_mm"]["max"]["z"] - 14) <= 1e-6 and abs(g["volume_mm3"] - x["volume_mm3"]) <= 1e-6 * x["volume_mm3"] and g["counts"] == x["counts"], (g, x)
+        assert w.load("taller", None) == {"kind": "loaded"}
+        assert w.run(op("taller", 98, "inspect", {}))["result"]["features"] == []
     finally:
         w.close()

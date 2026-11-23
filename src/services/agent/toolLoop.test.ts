@@ -102,4 +102,9 @@ describe('agent tools', () => {
     expect(sketches).toHaveLength(3);
     for (const t of sketches) expect(Object.keys(t.function.parameters.properties.params.properties)).not.toContain('offset');
   });
+
+  it('do not offer the native FreeCAD export, by the same rule (L11 T6)', () => {
+    const exp = TOOLS.find((t) => t.function.name === 'export')!;
+    expect(exp.function.parameters.properties.params.properties.format.enum).toEqual(['step', 'brep']);
+  });
 });
