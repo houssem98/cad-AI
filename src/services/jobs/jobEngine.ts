@@ -164,6 +164,20 @@ export class JobEngine {
     return r ? row(r) : undefined;
   }
 
+  // A job's execution manifest (L10 T6 C5): its operations from the job's own store; its prompt, state and error from the job row.
+  manifest(id: string) {
+    const job = this.get(id);
+    if (!job) return undefined;
+    const path = join(this.dir(id), 'cad.db');
+    let ops: ReturnType<CadStore['manifest']>;
+    if (existsSync(path)) {
+      const store = new CadStore(path);
+      try { ops = store.manifest(id); } finally { store.close(); }
+    }
+    return { ...ops, taskId: id, prompt: job.input?.request ?? null, outcome: job.state,
+      errors: [...(ops?.errors ?? []), ...(job.error ? [{ operation: null, ...job.error }] : [])] };
+  }
+
   list(): Job[] {
     return this.db.prepare('SELECT * FROM jobs ORDER BY created_at DESC').all().map(row);
   }

@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS records (
   error_json TEXT NOT NULL, artifacts_json TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS artifacts (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS tasks (request_id TEXT PRIMARY KEY, prompt TEXT, outcome TEXT);
+CREATE TABLE IF NOT EXISTS tasks (request_id TEXT PRIMARY KEY, prompt TEXT, outcome TEXT, error TEXT);
 `;
 
 // A process killed with a store open can leave its -shm mapped for a few seconds, and the next first open then fails with an
@@ -49,6 +49,10 @@ export class CadStore {
     this.db = openSqlite(path, 'PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;' + SCHEMA); // a write waits out another writer (L6 council R2)
     if (!this.db.prepare("SELECT 1 FROM pragma_table_info('operations') WHERE name = 'command_json'").get())
       this.db.exec('ALTER TABLE operations ADD COLUMN command_json TEXT');
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'error'").get())
+      this.db.exec('ALTER TABLE tasks ADD COLUMN error TEXT');
+    // One server owns this store, so a task still running when it opens was stopped with the server (L10 T6 C1).
+    this.db.exec("UPDATE tasks SET outcome = 'interrupted' WHERE outcome = 'running'");
   }
 
   document(id: string): Doc | undefined {
@@ -156,15 +160,18 @@ export class CadStore {
     };
   }
 
-  task(requestId: string, t: { prompt?: string; outcome?: string }) {
-    this.db.prepare(`INSERT INTO tasks (request_id, prompt, outcome) VALUES (?, ?, ?)
-      ON CONFLICT(request_id) DO UPDATE SET prompt = coalesce(excluded.prompt, prompt), outcome = coalesce(excluded.outcome, outcome)`)
-      .run(requestId, t.prompt ?? null, t.outcome ?? null);
+  // A new outcome replaces the last one and its error, so a task started again is not left with its old failure.
+  task(requestId: string, t: { prompt?: string; outcome?: string; error?: string }) {
+    this.db.prepare(`INSERT INTO tasks (request_id, prompt, outcome, error) VALUES (?, ?, ?, ?)
+      ON CONFLICT(request_id) DO UPDATE SET prompt = coalesce(excluded.prompt, prompt), outcome = coalesce(excluded.outcome, outcome),
+        error = CASE WHEN excluded.outcome IS NULL THEN error ELSE excluded.error END`)
+      .run(requestId, t.prompt ?? null, t.outcome ?? null, t.error ?? null);
   }
 
   // One roll-up per task (request), from its records: the manifest list of docs/roadmap/FREECAD_ROADMAP.md (L10 T4).
   manifest(requestId: string) {
-    const task = this.db.prepare('SELECT prompt, outcome FROM tasks WHERE request_id = ?').get(requestId) as { prompt: string | null; outcome: string | null } | undefined;
+    const task = this.db.prepare('SELECT prompt, outcome, error FROM tasks WHERE request_id = ?').get(requestId) as
+      { prompt: string | null; outcome: string | null; error: string | null } | undefined;
     const rows = (this.db.prepare(`SELECT o.row_id, o.op_id, o.document_id, o.envelope_json, o.status, r.result_json, r.validation_json, r.error_json,
         r.artifacts_json, r.started_at, r.ended_at FROM operations o LEFT JOIN records r ON r.id = (SELECT max(id) FROM records WHERE operation_row_id = o.row_id)
       WHERE o.request_id = ? ORDER BY o.rowid`).all(requestId) as any[]).map((r) => ({ ...r, result: JSON.parse(r.result_json ?? 'null'),
@@ -179,15 +186,17 @@ export class CadStore {
         status: r.status, plan: JSON.parse(r.envelope_json), started: r.started_at, ended: r.ended_at })),
       documents: [...new Set(rows.map((r) => r.document_id))],
       engine: rows.map((r) => r.result?.engine).filter(Boolean).at(-1) ?? null,
-      errors: rows.filter((r) => r.error).map((r) => ({ operation: r.row_id, code: r.error.code, message: r.error.message })),
+      errors: [...rows.filter((r) => r.error).map((r) => ({ operation: r.row_id, code: r.error.code, message: r.error.message })),
+        ...(task?.error ? [{ operation: null, code: 'task_failed', message: task.error }] : [])],
       verification: rows.filter((r) => r.status === 'succeeded' && r.validation.inspection).at(-1)?.validation.inspection ?? null,
       exports: rows.flatMap((r) => r.artifacts).map((a: any) => ({ path: this.artifact(a.id)?.path ?? null, sha256: a.sha256 })),
       started: starts[0] ?? null,
       ended: ends.at(-1) ?? null,
       durationMs: starts.length && ends.length ? Date.parse(ends.at(-1)!) - Date.parse(starts[0]) : null,
       // A recovery is a document reloaded from its checkpoint after a failed operation or a worker that stopped.
-      recoveries: rows.filter((r) => 'restore' in r.validation).length,
-      outcome: task?.outcome ?? (rows.every((r) => r.status === 'succeeded') ? 'succeeded' : 'incomplete'),
+      recoveries: rows.filter((r) => r.validation.restore && !r.validation.restore.error).length,
+      // Only the task's owner knows whether it finished: records that all succeeded can still be a part left unfinished (L10 T6 C1, C2).
+      outcome: task?.outcome ?? 'not recorded',
     };
   }
 

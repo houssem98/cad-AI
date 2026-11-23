@@ -1,4 +1,6 @@
 # MASTER PRODUCT BUILD PROMPT
+
+> **Not a status report.** This file is from the original prototype and describes parts that never ran or were deleted in L10. What runs, and what each claim rests on, is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
 ## Build a Premium Enterprise AI Mechanical Engineering Platform
 
 Act as a principal product architect, senior UX/UI designer, staff full-stack engineer, CAD automation architect, AI agent engineer, and enterprise software specialist.

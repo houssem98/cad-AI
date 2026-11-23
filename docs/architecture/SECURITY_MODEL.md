@@ -1,4 +1,6 @@
 # MechForge AI — Enterprise Security Model & Boundary Controls
+
+> **Not a status report.** This file is from the original prototype and describes parts that never ran or were deleted in L10. What runs, and what each claim rests on, is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
 **Document ID:** `docs/architecture/SECURITY_MODEL.md`  
 
 ---

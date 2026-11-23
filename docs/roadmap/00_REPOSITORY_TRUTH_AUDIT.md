@@ -1,4 +1,6 @@
 # MechForge AI — Repository Truth Audit
+
+> **Not a status report.** This file is from the original prototype and describes parts that never ran or were deleted in L10. What runs, and what each claim rests on, is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
 **Audit Date:** 2026-11-07  
 **Auditor:** Principal CAD Software Architect & AI Systems Specialist  
 **Repository:** https://github.com/houssem98/cad-AI  

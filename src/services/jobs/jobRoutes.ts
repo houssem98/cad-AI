@@ -30,6 +30,12 @@ export function jobRoutes(engine: JobEngine) {
     res.json({ ...job, events: engine.events(job.id) });
   });
 
+  router.get('/api/jobs/:id/manifest', (req, res) => {
+    const m = engine.manifest(req.params.id);
+    if (!m) return fail(res, 404, 'precondition_failed', 'no such job');
+    res.json(m);
+  });
+
   // Only a COMPLETED job has a STEP, and COMPLETED needs the kernel's re-import check (P9); the file is served only while it
   // still has the sha256 the job recorded (council C16).
   router.get('/api/jobs/:id/step', (req, res) => {

@@ -4,7 +4,7 @@ import { request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Executor, type Decision } from '../cad/executor';
 import type { Complete } from '../model/modelClient';
 import { agentRoutes } from './routes';
@@ -85,5 +85,22 @@ describe('agent routes', { timeout: 120000 }, () => {
     expect(m.verification.valid).toBe(true);
     expect((await call(port, 'GET', '/api/requests/nope/manifest')).status).toBe(404);
     expect((await call(port, 'GET', `/api/requests/${id}/manifest`, undefined, { host: 'evil.example' })).status).toBe(403);
+  });
+
+  // L10 T6 C3: the reason a task failed is in its manifest, not only in events a restart loses.
+  it('keep the reason a request failed in its manifest', async () => {
+    const port = await serve(async () => { throw new Error('the spend cap is reached'); });
+    const { id } = JSON.parse((await call(port, 'POST', '/api/requests', { text: 'Plate 10 mm by 10 mm by 2 mm.' })).text);
+    expect((await call(port, 'GET', `/api/requests/${id}/events`)).text).toMatch(/event: done\ndata: \{"status":"failed"/);
+    expect(JSON.parse((await call(port, 'GET', `/api/requests/${id}/manifest`)).text)).toMatchObject({ outcome: 'failed',
+      errors: [{ operation: null, code: 'task_failed', message: 'the spend cap is reached' }] });
+  });
+
+  // L10 T6 C11: a store that cannot write the outcome still ends the request with done, and the server keeps running.
+  it('end a request with done when its outcome cannot be stored', { timeout: 30000 }, async () => {
+    const port = await serve(scripted(plate));
+    const { id } = JSON.parse((await call(port, 'POST', '/api/requests', { text: 'Plate 10 mm by 10 mm by 2 mm.' })).text);
+    vi.spyOn(ex.store, 'task').mockImplementation(() => { throw new Error('disk I/O error'); });
+    expect((await call(port, 'GET', `/api/requests/${id}/events`)).text).toMatch(/event: done\ndata: \{"status":"failed".*disk I\/O error/);
   });
 });

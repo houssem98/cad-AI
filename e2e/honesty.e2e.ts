@@ -7,6 +7,7 @@ const FALSE_CLAIM = new RegExp([
   'Euler check verified', 'Manifold Watertight', 'verified B-Rep', 'Rebuild OK', 'bidirectionally linked', 'Hash: 0x', 'FeatID',
   'Von Mises max stress', 'Invariants Verified', 'Connected to local SolidWorks', 'Integrity Verified', 'Checksum Verified',
   'Operation completed successfully', 'geometric constraints verified', 'Dispatching COM', 'SOC2', 'ISO 27001',
+  'Validated Physics', 'standards retrieval', 'Unlimited CAD',
 ].join('|'), 'i');
 
 async function noClaims(page: Page, where: string, check = expect) {
@@ -39,6 +40,8 @@ async function walk(page: Page) {
 test('the default workspace claims nothing that no record backs, and labels its viewport a preview', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('[data-panel="viewport"]').getByText('Preview', { exact: true })).toBeVisible();
+  // The organisation, project and user in the top bar are fixed samples (L10 T6 C12).
+  await expect(page.getByRole('banner').getByTestId('topbar-demo-label')).toBeVisible();
   await walk(page);
 });
 
@@ -47,15 +50,27 @@ const BACKED = ['AI CAD Agent', 'CAD Workspace', 'Drawing-to-CAD', 'Drawing Auto
 // Screens of fixed samples the human chose to keep, labelled (L10 T5a deleted the rest).
 const LABELLED = ['Assembly Intelligence', 'Engineering Copilot'];
 
+// One record in each backed list, so the walk reads screens that show records, not only their loading or empty states (L10 T6 C8).
+async function seed(page: Page) {
+  const list = (pattern: string, json: unknown[]) => page.route(pattern, (r) => (r.request().method() === 'GET' ? r.fulfill({ json }) : r.continue()));
+  await list('**/api/knowledge', [{ source: 'plate-notes.md', chunks: 3 }]);
+  await list('**/api/workflows', [{ id: 'plate', name: 'Plate', version: 1, params: [{ name: 'length', unit: 'mm', default: 100 }],
+    steps: [{ id: 'p', type: 'new_part', params: { name: 'plate' } }] }]);
+  await list('**/api/jobs', [{ id: 'seed-1', type: 'text2cad', input: { request: 'Plate 100 x 60 x 5 mm' }, state: 'RUNNING', result: null, error: null,
+    createdAt: new Date().toISOString() }]);
+}
+
 test('every module screen claims nothing that no record backs, and a screen of fixed samples says so', async ({ page }) => {
+  await seed(page);
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Modules' });
   const names = (await nav.getByRole('button').allInnerTexts()).map((s) => s.trim());
   expect([...names].sort()).toEqual([...BACKED, ...LABELLED].sort());
   for (const name of names) {
     await nav.getByRole('button', { name, exact: true }).click();
+    await expect(page.locator('[data-testid$="-loading"], [data-testid$="-empty"]'), `${name} still loading or empty`).toHaveCount(0);
     await noClaims(page, name, expect.soft);
-    if (!BACKED.includes(name)) await expect.soft(page.getByTestId('demo-label'), `${name} shows fixed data with no demo label`).toBeVisible();
+    if (!BACKED.includes(name)) await expect.soft(page.locator('main').getByTestId('demo-label'), `${name} shows fixed data with no demo label`).toBeVisible();
   }
   // At the default inputs (3500 N, 80 mm, 50 × 10 mm) the tip deflects 2.08 mm, more than L/200 = 0.4 mm.
   await nav.getByRole('button', { name: 'Engineering Copilot', exact: true }).click();

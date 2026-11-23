@@ -149,7 +149,6 @@ export default function App() {
         <Sidebar
           currentModule={currentModule}
           onSelectModule={setCurrentModule}
-          onOpenPricing={() => setIsHelpOpen(true)}
           collapsed={isSidebarCollapsed}
           onToggleCollapse={() => {
             setIsSidebarCollapsed((prev) => !prev);

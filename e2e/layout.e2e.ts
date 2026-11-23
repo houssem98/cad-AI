@@ -65,7 +65,7 @@ for (const [width, height] of [[1440, 900], [1280, 720]]) {
       expect.soft(await spilled(page), 'labels wider than their control').toEqual([]);
       expect.soft(await cutOff(page), 'elements cut off by a panel edge').toEqual([]);
       const modules = page.locator('aside').getByRole('button');
-      expect(await modules.count()).toBeGreaterThan(10);
+      expect(await modules.count()).toBe(10); // nine modules and the collapse toggle (L10 T6 removed the fake plan button)
       for (const b of await modules.all()) await b.click({ trial: true, timeout: 10_000 }); // scrolls it into view and fails if hidden or covered
     });
   }

@@ -37,7 +37,7 @@ beforeAll(async () => {
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   port = (server.address() as AddressInfo).port;
-});
+}, 120_000); // starts the kernel and builds a part; on a loaded machine that took over the 10 s default (L10 T6)
 afterAll(() => { server?.close(); ex?.close(); });
 
 // node:http, because fetch will not send a Host header of the caller's choosing.
@@ -72,6 +72,7 @@ describe('drawing routes', { timeout: 180000 }, () => {
     const body = JSON.parse(out.text);
     expect(body.kind, out.text).toBe('part');
     expect(body.report.inspection.volume_mm3).toBeCloseTo((await ex.inspect('src')).verification.volume_mm3, 6);
+    expect(ex.store.manifest('drawing-from-drawing')).toMatchObject({ prompt: 'drawing plate.dxf', outcome: 'succeeded', errors: [] });
   });
 
   it('answers unsupported for an image, and refuses a bad document name, a taken document and another host', async () => {
@@ -91,6 +92,8 @@ describe('drawing routes', { timeout: 180000 }, () => {
     throwing = false;
     expect(out.status).toBe(200);
     expect(JSON.parse(out.text)).toMatchObject({ kind: 'failed', message: expect.stringContaining('DEEPSEEK_API_KEY is not set') });
+    expect(ex.store.manifest('drawing-thrower')).toMatchObject({ outcome: 'failed',
+      errors: [{ operation: null, code: 'task_failed', message: expect.stringContaining('DEEPSEEK_API_KEY is not set') }] });
     expect((await call('GET', '/api/documents/src/drawing.dxf')).status).toBe(200);
     for (const fmt of ['__proto__', 'toString', 'constructor']) expect((await call('GET', `/api/documents/src/drawing.${fmt}`)).status, fmt).toBe(400);
   });
@@ -115,5 +118,7 @@ describe('drawing routes', { timeout: 180000 }, () => {
     expect(out.kind).toBe('failed');
     expect(out.report.operations.map((o: any) => [o.type, o.status])).toEqual([['new_part', 'succeeded'], ['sketch_rectangle', 'succeeded']]);
     expect(out.message).toMatch(/document half holds a partial build/);
+    // L10 T6 C2: every operation it recorded succeeded, and the task still failed.
+    expect(ex.store.manifest('drawing-half')!.outcome).toBe('failed');
   });
 });

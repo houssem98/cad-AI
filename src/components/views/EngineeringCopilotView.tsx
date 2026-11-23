@@ -37,12 +37,9 @@ export const EngineeringCopilotView: React.FC = () => {
           <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
             <Cpu className="w-5 h-5 text-steel-400" />
             <span>Engineering Copilot & Technical Calculation Hub</span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-tech uppercase bg-steel-500/20 text-steel-400 border border-steel-500/30">
-              Validated Physics
-            </span>
           </h1>
           <p className="text-xs text-neutral-400 mt-1">
-            Deterministic mechanical engineering equations, ASME/ISO standards retrieval, and formula validation.
+            A closed-form cantilever calculator, and sample standards excerpts.
           </p>
         </div>
       </div>
@@ -125,16 +122,11 @@ export const EngineeringCopilotView: React.FC = () => {
         {/* Right: Technical Document Search & Standards Citation */}
         <div className="p-5 bg-graphite-18 border border-graphite-29 rounded-xl space-y-4">
           <div className="font-semibold text-neutral-100 text-sm">
-            Corporate Knowledge & Standards Retrieval
+            Sample standards excerpts
           </div>
 
           <div className="space-y-3 text-xs">
             {[
-              {
-                title: 'ASME Y14.5-2018: Dimensioning & Tolerancing',
-                section: 'Section 7: Position Tolerancing for Fastener Clearance Holes',
-                citation: 'Specifies 1.5xD minimum hole center to edge margin for machined plates.',
-              },
               {
                 title: 'ISO 2768-m: General Tolerances for Linear Dimensions',
                 section: 'Table 1: Permissible deviations for basic dimensions 30mm to 120mm',

@@ -53,6 +53,7 @@ describe('workflow routes', { timeout: 180000 }, () => {
     expect(out.json.status, JSON.stringify(out.json)).toBe('succeeded');
     expect(out.json.steps.map((s: any) => [s.id, s.status])).toEqual([['p', 'succeeded'], ['s', 'succeeded'], ['x', 'succeeded']]);
     for (const s of out.json.steps) expect(ex.store.record(s.record)?.status).toBe('succeeded');
+    expect(ex.store.manifest(out.json.task)).toMatchObject({ prompt: 'workflow plate v1', outcome: 'succeeded' });
     const v = (await ex.inspect('plate-80')).verification;
     expect(v.valid).toBe(true);
     expect(v.volume_mm3).toBeCloseTo(80 * 40 * 8, 3);
@@ -64,6 +65,7 @@ describe('workflow routes', { timeout: 180000 }, () => {
     expect(out.json.steps.map((s: any) => [s.id, s.status])).toEqual([['p', 'succeeded'], ['s', 'succeeded'], ['x', 'failed']]);
     expect(ex.store.record(out.json.steps[2].record)?.status).toBe('failed');
     expect(out.json.steps[2].error).toMatch(/schema/);
+    expect(ex.store.manifest(out.json.task)!.outcome).toBe('failed');
   });
 
   it('refuses a non-operation step, a bad document name, another host, and an unknown workflow', async () => {

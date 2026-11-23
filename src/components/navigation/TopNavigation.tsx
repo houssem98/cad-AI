@@ -165,6 +165,11 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
             </div>
           )}
         </div>
+        {/* L10 T6 C12: no account is connected; the organisation, projects and user shown here are fixed samples. */}
+        <span data-testid="topbar-demo-label" title="Sample organisation, projects and user: no account is connected"
+          className="hidden md:inline-block shrink-0 whitespace-nowrap rounded border border-neutral-600 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-100">
+          Demo
+        </span>
       </div>
 
       {/* 2. Center Zone: Responsive Command Search Bar */}

@@ -14,8 +14,6 @@ import {
   Workflow,
   Clock,
   BookOpen,
-  Sparkles,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -24,7 +22,6 @@ import { NavigationModule } from '../../types/cad';
 interface SidebarProps {
   currentModule: NavigationModule;
   onSelectModule: (module: NavigationModule) => void;
-  onOpenPricing?: () => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
 }
@@ -39,7 +36,6 @@ interface NavItem {
 export const Sidebar: React.FC<SidebarProps> = ({
   currentModule,
   onSelectModule,
-  onOpenPricing,
   collapsed: externalCollapsed,
   onToggleCollapse,
 }) => {
@@ -125,38 +121,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           );
         })}
       </nav>
-
-      {/* 3. Bottom Enterprise Badge */}
-      {!isCollapsed ? (
-        <div className="p-2 border-t border-graphite-20 bg-graphite-0d">
-          <div className="p-2.5 bg-graphite-17 border border-graphite-2a rounded-lg space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-neutral-200 text-xs">Enterprise Edition</span>
-              <ChevronDown className="w-3 h-3 text-neutral-400" />
-            </div>
-            <p className="text-[10px] text-neutral-400 leading-tight">
-              Advanced AI · Unlimited CAD
-            </p>
-            <button
-              onClick={onOpenPricing}
-              className="w-full flex items-center justify-center gap-1 py-1 px-2 bg-steel-600 hover:bg-steel-500 text-white font-medium text-xs rounded transition-colors shadow-sm cursor-pointer"
-            >
-              <Sparkles className="w-3 h-3 text-steel-200" />
-              <span>Upgrade Plan</span>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="p-2 border-t border-graphite-20 flex justify-center">
-          <button
-            onClick={onOpenPricing}
-            className="p-1.5 rounded-lg bg-steel-600 text-white hover:bg-steel-500 transition-colors cursor-pointer"
-            title="Enterprise Plan"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
     </aside>
   );
 };

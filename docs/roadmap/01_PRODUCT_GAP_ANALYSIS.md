@@ -1,4 +1,6 @@
 # MechForge AI — Competitive Gap Analysis & Benchmark Comparison
+
+> **Not a status report.** This file is from the original prototype and describes parts that never ran or were deleted in L10. What runs, and what each claim rests on, is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
 **Document ID:** `docs/roadmap/01_PRODUCT_GAP_ANALYSIS.md`  
 **Benchmarked Competitors:** MecAgent, Zoo / Zookeeper, Adam, LEO AI, DraftAid, SOLIDWORKS, CATIA V5, Siemens NX, Onshape  
 

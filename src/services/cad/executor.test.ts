@@ -355,7 +355,7 @@ describe('executor', { timeout: 30000 }, () => {
     expect(m.exports).toEqual([{ path: file.path, sha256: ref.sha256 }]);
     expect(m.durationMs).toBeGreaterThanOrEqual(0);
     expect(m.recoveries).toBe(1); // the refused import reloaded doc-2's checkpoint; the two precondition refusals reached no adapter
-    expect(m.outcome).toBe('incomplete');
+    expect(m.outcome).toBe('not recorded'); // no route owned these operations, so nothing says whether the task finished (L10 T6 C1)
     expect(ex.store.manifest('nope')).toBeUndefined();
   });
 

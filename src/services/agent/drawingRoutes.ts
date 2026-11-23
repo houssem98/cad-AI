@@ -28,15 +28,23 @@ export function drawingRoutes(executor: Executor, complete: Complete, dataDir: s
     mkdirSync(uploads, { recursive: true });
     const path = join(uploads, `${randomUUID()}${/^\.[a-z0-9]{1,5}$/.test(ext) ? ext : ''}`);
     running.add(document);
+    const requestId = `drawing-${document}`;
     try {
+      executor.store.task(requestId, { prompt: `drawing ${name}`, outcome: 'running' });
       writeFileSync(path, Buffer.from(base64, 'base64'));
-      res.json(await drawing2cad(path, { executor, document, requestId: `drawing-${document}`, complete }));
+      const out = await drawing2cad(path, { executor, document, requestId, complete });
+      const outcome = out.kind === 'part' ? (out.report.unresolved.length ? 'incomplete' : 'succeeded') : out.kind;
+      executor.store.task(requestId, { outcome, error: out.kind === 'part' || out.kind === 'asks' ? undefined : out.message });
+      res.json(out);
     } catch (e) {
       // A model or kernel error ends this request, never the server (council V2), and the result names what it left (round 3, W2).
-      const operations = executor.store.operationsFor(`drawing-${document}`)
+      const operations = executor.store.operationsFor(requestId)
         .map((o) => ({ record: o.rowId, type: o.type, status: o.status, error: executor.store.record(o.rowId)?.errorDetails?.message ?? null }));
       const left = executor.store.document(document) ? `; document ${document} holds a partial build, so upload again under another name` : '';
       const message = `the agent stopped: ${(e as Error).message}${left}`;
+      try {
+        executor.store.task(requestId, { outcome: 'failed', error: message });
+      } catch { /* the store is what failed; the answer below still says why */ }
       res.json({ kind: 'failed', message, report: { operations, unresolved: [], inspection: null, text: `Failed: ${message}` } });
     } finally {
       running.delete(document);

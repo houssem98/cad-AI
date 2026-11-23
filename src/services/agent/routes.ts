@@ -53,6 +53,7 @@ export function agentRoutes(executor: Executor, complete: Complete, opts: { appr
   async function start(run: Run) {
     run.busy = true;
     try {
+      executor.store.task(run.id, { outcome: 'running' });
       const out = await text2cad(run.text, { executor, document: run.document, requestId: run.id, signal: run.abort.signal, complete,
         onEvent: (type, data) => emit(run, type, data) });
       if (out.kind === 'asks') {
@@ -60,12 +61,16 @@ export function agentRoutes(executor: Executor, complete: Complete, opts: { appr
         emit(run, 'question', { question: out.question, missing: out.missing });
       } else {
         const status = out.kind === 'part' ? (out.report.unresolved.length ? 'incomplete' : 'succeeded') : out.kind;
-        executor.store.task(run.id, { outcome: status }); // before done, so a client that reads the manifest on done sees it
+        // Before done, so a client that reads the manifest on done sees it.
+        executor.store.task(run.id, { outcome: status, error: out.kind === 'part' ? undefined : out.message });
         emit(run, 'done', { status, document: run.document, report: out.report });
       }
     } catch (e) {
-      executor.store.task(run.id, { outcome: 'failed' });
-      emit(run, 'done', { status: 'failed', document: run.document, report: { text: `Failed: ${(e as Error).message}`, operations: [], inspection: null } });
+      const message = (e as Error).message;
+      try {
+        executor.store.task(run.id, { outcome: 'failed', error: message });
+      } catch { /* the store is what failed; done below still says why (L10 T6 C11) */ }
+      emit(run, 'done', { status: 'failed', document: run.document, report: { text: `Failed: ${message}`, operations: [], inspection: null } });
     } finally {
       run.busy = false;
     }

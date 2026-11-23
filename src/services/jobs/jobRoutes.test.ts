@@ -43,6 +43,18 @@ const call = (port: number, method: string, path: string, headers: Record<string
 });
 
 describe('job routes (API_CONTRACTS §3)', { timeout: 60_000 }, () => {
+  // L10 T6 C5: a background job is a task too, so it has a manifest, with the job's own state as its outcome.
+  it('serve a job manifest with its state as outcome, to this machine only', async () => {
+    const { base, port, post } = await serve();
+    const { id } = await (await post('/api/jobs', { type: 'quick', input: { request: 'Plate 10 mm by 10 mm by 2 mm.' } })).json();
+    expect((await completed(base, id)).state).toBe('COMPLETED');
+    const res = await fetch(`${base}/api/jobs/${id}/manifest`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ taskId: id, prompt: 'Plate 10 mm by 10 mm by 2 mm.', outcome: 'COMPLETED', errors: [] });
+    expect((await fetch(`${base}/api/jobs/nope/manifest`)).status).toBe(404);
+    expect(await call(port, 'GET', `/api/jobs/${id}/manifest`, { host: 'evil.example' })).toBe(403);
+  });
+
   it('submit, repeat with the same key, read status and events, cancel', async () => {
     const { base, post } = await serve();
     const first = await post('/api/jobs', { type: 'slow', input: {}, idempotencyKey: 'k' });

@@ -1,4 +1,6 @@
 # MechForge AI — Final Implementation & Engineering Audit Report
+
+> **Not a status report.** This file is from the original prototype and describes parts that never ran or were deleted in L10. What runs, and what each claim rests on, is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
 **Document ID:** `docs/reports/FINAL_IMPLEMENTATION_REPORT.md`  
 **Date:** 2026-11-07  
 **Status:** Certified Architecture & Implementation Upgrade Complete  

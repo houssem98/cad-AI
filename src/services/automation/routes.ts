@@ -36,13 +36,16 @@ export function workflowRoutes(executor: Executor, store: WorkflowStore) {
     } catch (e) {
       return fail(res, 404, 'precondition_failed', (e as Error).message);
     }
-    const out = await replay(executor, wf, args, { document, requestId: `workflow-${wf.id}-${randomUUID().slice(0, 8)}` });
+    const task = `workflow-${wf.id}-${randomUUID().slice(0, 8)}`;
+    executor.store.task(task, { prompt: `workflow ${wf.id} v${wf.version}`, outcome: 'running' });
+    const out = await replay(executor, wf, args, { document, requestId: task });
+    executor.store.task(task, { outcome: out.status, error: out.error });
     const steps = wf.steps.map((s, i) => {
       const o = out.outcomes[i];
       const r = o && executor.store.record(o.operationId);
       return { id: s.id, type: s.type, status: o ? (r?.status ?? o.status) : 'not run', error: o ? (r?.errorDetails?.message ?? o.error?.message ?? null) : null, record: o?.operationId ?? null };
     });
-    res.json({ status: out.status, error: out.error ?? null, document, version: wf.version, steps });
+    res.json({ status: out.status, error: out.error ?? null, document, version: wf.version, steps, task });
   });
 
   return router;
