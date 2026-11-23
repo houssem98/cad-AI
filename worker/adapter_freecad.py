@@ -14,7 +14,9 @@ V = App.Vector
 # The kernel adapter's planes (build123d): x direction and normal. A sketch is placed on these axes rather than on
 # FreeCAD's origin planes, so both adapters build the same solid from the same operation.
 PLANES = {"top": (V(1, 0, 0), V(0, 0, 1)), "front": (V(1, 0, 0), V(0, -1, 0)), "right": (V(0, 1, 0), V(1, 0, 0))}
-SUPPORTED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "cut", "hole", "inspect"}
+SUPPORTED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "cut", "hole", "fillet", "chamfer",
+             "modify_dimension", "inspect"}
+SOLIDS = {"extrude": "Pad", "cut": "Pocket", "hole": "Hole", "fillet": "Fillet", "chamfer": "Chamfer"}  # operation: PartDesign feature
 REMOVED_MIN_MM3 = 1e-6  # as the kernel adapter: a cut or hole must remove material where it says
 
 
@@ -61,9 +63,37 @@ def _verification(shape):
             "counts": {"solids": len(shape.Solids), "faces": len(shape.Faces), "edges": len(shape.Edges)}}
 
 
+# Edges are named as the kernel adapter names them, so one operation list means the same edges in both adapters.
+def _edge_center(e):
+    return e.valueAt(e.getParameterByLength(e.Length / 2))  # build123d's Edge.center(): halfway along the edge
+
+
+def _edge_key(e):
+    c = _edge_center(e)
+    return (round(c.x, 6), round(c.y, 6), round(c.z, 6), round(e.Length, 6))
+
+
+def _edge_type(e):
+    return e.Curve.TypeId.split("::Geom")[-1].upper().replace("CURVE", "")  # Part::GeomLine -> LINE, as build123d names it
+
+
+def _edge_list(shape, feature):
+    out = []
+    for i, e in enumerate(sorted(shape.Edges, key=_edge_key)):
+        c = _edge_center(e)
+        d = {"name": "%s:edge:%d" % (feature, i), "type": _edge_type(e), "center": [round(c.x, 3), round(c.y, 3), round(c.z, 3)],
+             "length": round(e.Length, 3)}
+        if d["type"] == "LINE":
+            v = (e.valueAt(e.LastParameter) - e.valueAt(e.FirstParameter)).normalize()
+            d["direction"] = [round(abs(v.x), 3) + 0, round(abs(v.y), 3) + 0, round(abs(v.z), 3) + 0]
+        out.append(d)
+    return out
+
+
 class FreeCADAdapter(Adapter):
     def __init__(self):
-        self.docs = {}  # document id -> {"doc": FreeCAD document, "body": its Body, "objects": {operation id: object}}
+        # document id -> {"doc": FreeCAD document, "body": its Body, "objects": {operation id: object}, "ops": {operation id: operation}}
+        self.docs = {}
 
     def capabilities(self):
         return {"adapter": "freecad", "version": "1", "cad_version": cad_version(), "documents": ["part"], "exports": [],
@@ -78,12 +108,12 @@ class FreeCADAdapter(Adapter):
             raise PreconditionFailed("document %s does not exist" % op["target"]["document"])
         return d
 
-    def _change(self, op, make):
-        d = self._doc(op)
+    @staticmethod
+    def _change(d, label, make):
         doc = d["doc"]
-        doc.openTransaction(op["id"])
+        doc.openTransaction(label)
         try:
-            obj = make(d)
+            out = make()
             doc.recompute()
             bad = [o.Label for o in doc.Objects if "Invalid" in o.State]
             if bad:
@@ -93,8 +123,7 @@ class FreeCADAdapter(Adapter):
             doc.recompute()
             raise
         doc.commitTransaction()
-        d["objects"][op["id"]] = obj
-        return outcome("succeeded", result={"id": op["id"]})
+        return out
 
     def create_part(self, op):
         name = op["target"]["document"]
@@ -107,20 +136,63 @@ class FreeCADAdapter(Adapter):
         # leaves a second solid or none (a self-intersecting profile), instead of reporting it built (L11 T2).
         body.AllowCompound = False
         doc.recompute()
-        self.docs[name] = {"doc": doc, "body": body, "objects": {op["id"]: body}}
+        self.docs[name] = {"doc": doc, "body": body, "objects": {op["id"]: body}, "ops": {}}
         return outcome("succeeded", result={"id": op["id"]})
 
-    def create_sketch(self, op):
-        def make(d):
-            s = d["body"].newObject("Sketcher::SketchObject", "Sketch")
-            s.Label, s.MapMode, s.Placement = op["id"], "Deactivated", _placement(op["params"])
-            for g in _geometry(op["type"], op["params"]):
-                s.addGeometry(g, False)
-            return s
-        return self._change(op, make)
+    def _add(self, op):
+        d, kind = self._doc(op), op["type"]
 
-    def create_feature(self, op):  # extrude, cut and hole; the manifest leaves the other features unsupported
-        return self._change(op, getattr(self, "_" + op["type"])(op))
+        def make():
+            if kind.startswith("sketch_"):
+                obj = d["body"].newObject("Sketcher::SketchObject", "Sketch")
+            else:
+                if kind == "hole":
+                    centres = d["body"].newObject("Sketcher::SketchObject", "HoleCentres")
+                    centres.Label, centres.MapMode = op["id"] + " centres", "Deactivated"
+                obj = d["body"].newObject("PartDesign::" + SOLIDS[kind], SOLIDS[kind])
+                if kind == "hole":
+                    obj.Profile = centres
+            obj.Label = op["id"]
+            self._configure(d, obj, op)
+            return obj
+        d["objects"][op["id"]] = self._change(d, op["id"], make)
+        d["ops"][op["id"]] = op
+        return outcome("succeeded", result={"id": op["id"]})
+
+    create_sketch = create_feature = _add
+
+    def modify_feature(self, op):
+        """The changed length is set on its native feature or sketch, then that operation and every later one is set
+        again in order, each from the solid before it, so edges are found anew and every check runs again, as the kernel
+        adapter replays its history; FreeCAD's recompute alone leaves a stale feature behind (L11 T1)."""
+        d = self._doc(op)
+        feature, _, name = op["params"]["parameter"].partition(".")
+        old = d["ops"].get(feature)
+        if old is None or not (isinstance(old["params"].get(name), dict) and "value" in old["params"][name]):
+            raise PreconditionFailed("no length parameter %s" % op["params"]["parameter"])
+        ops = {**d["ops"], feature: {**old, "params": {**old["params"], name: op["params"]["value"]}}}
+
+        def make():
+            for oid in list(ops)[list(ops).index(feature):]:
+                self._configure(d, d["objects"][oid], ops[oid])
+                d["doc"].recompute()
+        self._change(d, op["id"], make)
+        d["ops"] = ops
+        return outcome("succeeded", result={"id": op["id"]})
+
+    def _configure(self, d, obj, op):
+        """Sets every property the operation gives, on a new object or, after a change, on an existing one."""
+        kind, p = op["type"], op["params"]
+        if kind.startswith("sketch_"):
+            obj.MapMode, obj.Placement = "Deactivated", _placement(p)
+            obj.deleteAllGeometry()
+            for g in _geometry(kind, p):
+                obj.addGeometry(g, False)
+            return
+        base = obj.BaseFeature.Shape if obj.BaseFeature else None
+        if kind != "extrude" and (base is None or base.isNull() or not base.Solids):
+            raise PreconditionFailed("%s %s needs a solid first" % (kind, op["id"]))
+        getattr(self, "_" + kind)(d, obj, p, base)
 
     @staticmethod
     def _sketch(d, name):
@@ -130,86 +202,86 @@ class FreeCADAdapter(Adapter):
         return sketch
 
     @staticmethod
-    def _solid(d, what):
-        shape = d["body"].Shape
-        if shape.isNull() or not shape.Solids:
-            raise PreconditionFailed("%s needs a solid first" % what)
-        return shape
-
-    @staticmethod
     def _removes(shape, tool, what):
         """Checked before FreeCAD runs the feature, as the kernel adapter checks: the tool must overlap the solid."""
         if shape.common(tool).Volume <= REMOVED_MIN_MM3:
             raise VerificationFailed("%s removed no material" % what)
 
-    def _extrude(self, op):
-        p = op["params"]
+    def _extrude(self, d, pad, p, _):
+        pad.Profile, pad.Length = self._sketch(d, p["sketch"]), _mm(p["depth"])
+        pad.Midplane, pad.Reversed = p.get("direction") == "mid_plane", p.get("direction") == "reverse"
 
-        def make(d):
-            pad = d["body"].newObject("PartDesign::Pad", "Pad")
-            pad.Label, pad.Profile, pad.Length = op["id"], self._sketch(d, p["sketch"]), _mm(p["depth"])
-            pad.Midplane = p.get("direction") == "mid_plane"
-            pad.Reversed = p.get("direction") == "reverse"
-            return pad
-        return make
-
-    def _cut(self, op):
+    def _cut(self, d, pocket, p, base):
         """A PartDesign Pocket. As in the kernel adapter, a depth cut goes along the sketch's normal; a through-all cut
         goes both ways."""
-        p = op["params"]
+        sketch = self._sketch(d, p["sketch"])
+        face = Part.Face(sketch.Shape.Wires)
+        normal = sketch.Placement.Rotation.multVec(V(0, 0, 1))
+        if p.get("through_all"):
+            span = base.BoundBox.DiagonalLength + 1
+            tool = face.translated(normal * -span).extrude(normal * 2 * span)
+        else:
+            tool = face.extrude(normal * _mm(p["depth"]))
+        self._removes(base, tool, "cut")
+        pocket.Profile = sketch
+        if p.get("through_all"):
+            pocket.Type, pocket.Midplane = "ThroughAll", True
+        else:
+            pocket.Type, pocket.Length, pocket.Reversed = "Length", _mm(p["depth"]), True
 
-        def make(d):
-            sketch, shape = self._sketch(d, p["sketch"]), self._solid(d, "cut %s" % op["id"])
-            face = Part.Face(sketch.Shape.Wires)
-            normal = sketch.Placement.Rotation.multVec(V(0, 0, 1))
-            if p.get("through_all"):
-                span = shape.BoundBox.DiagonalLength + 1
-                tool = face.translated(normal * -span).extrude(normal * 2 * span)
-            else:
-                tool = face.extrude(normal * _mm(p["depth"]))
-            self._removes(shape, tool, "cut")
-            pocket = d["body"].newObject("PartDesign::Pocket", "Pocket")
-            pocket.Label, pocket.Profile = op["id"], sketch
-            if p.get("through_all"):
-                pocket.Type, pocket.Midplane = "ThroughAll", True
-            else:
-                pocket.Type, pocket.Length, pocket.Reversed = "Length", _mm(p["depth"]), True
-            return pocket
-        return make
-
-    def _hole(self, op):
+    def _hole(self, d, hole, p, base):
         """A PartDesign Hole drilled down from the solid's top face, flat bottomed, at each position, as the kernel adapter
-        drills; its centres are a helper sketch on that face."""
-        p = op["params"]
+        drills; its centres are a helper sketch on that face, moved with it when a dimension changes."""
         if bool(p.get("through_all")) == ("depth" in p):
             raise PreconditionFailed("a hole needs exactly one of depth and through_all")
+        bb, r = base.BoundBox, _mm(p["diameter"]) / 2
+        for q in p["positions"]:
+            x, y = _mm(q["x"]), _mm(q["y"])
+            low, high = (bb.ZMin - 1, bb.ZMax + 1) if p.get("through_all") else (bb.ZMax - _mm(p["depth"]), bb.ZMax)
+            self._removes(base, Part.makeCylinder(r, high - low, V(x, y, low)), "hole at (%g, %g)" % (x, y))
+        centres = hole.Profile[0]
+        centres.Placement = App.Placement(V(0, 0, bb.ZMax), App.Rotation())
+        centres.deleteAllGeometry()
+        for q in p["positions"]:
+            centres.addGeometry(Part.Circle(V(_mm(q["x"]), _mm(q["y"]), 0), V(0, 0, 1), r), False)
+        hole.Diameter, hole.DrillPoint = 2 * r, "Flat"
+        if p.get("through_all"):
+            hole.DepthType = "ThroughAll"
+        else:
+            hole.DepthType, hole.Depth = "Dimension", _mm(p["depth"])
 
-        def make(d):
-            shape = self._solid(d, "hole %s" % op["id"])
-            bb, r = shape.BoundBox, _mm(p["diameter"]) / 2
-            for q in p["positions"]:
-                x, y = _mm(q["x"]), _mm(q["y"])
-                low, high = (bb.ZMin - 1, bb.ZMax + 1) if p.get("through_all") else (bb.ZMax - _mm(p["depth"]), bb.ZMax)
-                self._removes(shape, Part.makeCylinder(r, high - low, V(x, y, low)), "hole at (%g, %g)" % (x, y))
-            centres = d["body"].newObject("Sketcher::SketchObject", "HoleCentres")
-            centres.Label, centres.MapMode = op["id"] + " centres", "Deactivated"
-            centres.Placement = App.Placement(V(0, 0, bb.ZMax), App.Rotation())
-            for q in p["positions"]:
-                centres.addGeometry(Part.Circle(V(_mm(q["x"]), _mm(q["y"]), 0), V(0, 0, 1), r), False)
-            hole = d["body"].newObject("PartDesign::Hole", "Hole")
-            hole.Label, hole.Profile, hole.Diameter, hole.DrillPoint = op["id"], centres, 2 * r, "Flat"
-            if p.get("through_all"):
-                hole.DepthType = "ThroughAll"
-            else:
-                hole.DepthType, hole.Depth = "Dimension", _mm(p["depth"])
-            return hole
-        return make
+    def _fillet(self, d, fillet, p, base):
+        fillet.Base, fillet.Radius = (fillet.BaseFeature, self._edges(d, p["edges"], base)), _mm(p["radius"])
+
+    def _chamfer(self, d, chamfer, p, base):
+        chamfer.Base, chamfer.Size = (chamfer.BaseFeature, self._edges(d, p["edges"], base)), _mm(p["distance"])
+
+    @staticmethod
+    def _edges(d, names, base):
+        """<feature id>:edge:<n> is the n-th edge of the solid right after that feature, found again in the solid the
+        fillet or chamfer starts from as the edge of the same kind lying on it, as the kernel adapter finds it. FreeCAD's
+        edge numbers are only the answer here, never the reference: they go stale when a dimension changes (L11 T1)."""
+        found = []
+        for name in names:
+            feature, _, n = name.partition(":edge:")
+            obj = d["objects"].get(feature)
+            if feature not in d["ops"] or d["ops"][feature]["type"] not in SOLIDS or not n.isdigit() or int(n) >= len(obj.Shape.Edges):
+                raise PreconditionFailed("unknown edge %s" % name)
+            ref = sorted(obj.Shape.Edges, key=_edge_key)[int(n)]
+            matches = [i for i, e in enumerate(base.Edges)
+                       if _edge_type(e) == _edge_type(ref) and ref.distToShape(Part.Vertex(_edge_center(e)))[0] < 1e-4]
+            if not matches:
+                raise PreconditionFailed("edge %s no longer exists" % name)
+            found.append("Edge%d" % (max(matches, key=lambda i: base.Edges[i].Length) + 1))
+        return found
 
     def inspect_geometry(self, op):
         d = self.docs.get(op["target"]["document"])
         shape = d["body"].Shape if d else None
         if shape is not None and (shape.isNull() or not shape.Solids):
             shape = None
+        last = next((k for k in reversed(d["ops"]) if d["ops"][k]["type"] in SOLIDS), None) if d else None
         result = {"features": list(d["objects"]) if d else [], "material": None, "area_mm2": shape.Area if shape else 0,
-                  "cylindrical_faces": sum(f.Surface.TypeId == "Part::GeomCylinder" for f in shape.Faces) if shape else 0}
+                  "cylindrical_faces": sum(f.Surface.TypeId == "Part::GeomCylinder" for f in shape.Faces) if shape else 0,
+                  "edges": _edge_list(shape, last) if shape else []}
         return outcome("succeeded", result=result, verification=_verification(shape))

@@ -46,7 +46,8 @@ def freecad_python():
 
 
 CLAIMED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "inspect",  # since L11 T2
-           "cut", "hole"}  # since L11 T3
+           "cut", "hole",  # since L11 T3
+           "fillet", "chamfer", "modify_dimension"}  # since L11 T4
 
 
 def test_the_freecad_worker_reports_its_version_and_meets_the_contract_claiming_only_what_it_builds():
@@ -119,12 +120,16 @@ def test_a_failed_extrude_leaves_the_document_as_it_was():
         w.close()
 
 
-def run_steps(adapter, doc, steps):
-    """new_part, then each step as <doc>-1, <doc>-2, ...; returns the inspection's verification."""
+def inspected(adapter, doc, steps):
+    """new_part, then each step as <doc>-1, <doc>-2, ...; returns the inspection."""
     outs = [adapter.run(op(doc, 0, "new_part", {"name": doc}))]
     outs += [adapter.run(op(doc, n + 1, kind, p)) for n, (kind, p) in enumerate(steps)]
     assert [o["status"] for o in outs] == ["succeeded"] * len(outs), outs
-    return adapter.run(op(doc, 99, "inspect", {}))["verification"]
+    return adapter.run(op(doc, 99, "inspect", {}))
+
+
+def run_steps(adapter, doc, steps):
+    return inspected(adapter, doc, steps)["verification"]
 
 
 def plate(doc):
@@ -170,5 +175,60 @@ def test_a_cut_or_hole_that_removes_nothing_fails_and_changes_nothing():
         assert neither["status"] == "failed" and neither["error"]["code"] == "precondition_failed", neither
         after = w.run(op("p", 99, "inspect", {}))
         assert after["verification"] == before and not {"p-4", "p-5", "p-6"} & set(after["result"]["features"]), after
+    finally:
+        w.close()
+
+
+# Fillets, chamfers and changed dimensions, with edges named as the kernel adapter names them (<feature>:edge:<n>);
+# the kernel adapter is the second witness (L11 T4). "taller" is the contract's run: a pocket and a hole, a fillet and a
+# chamfer on the plate's own edges, then the plate made taller, which in FreeCAD left a chamfer silently stale (L11 T1).
+EDGES = {
+    "rounded": plate("rounded") + [("fillet", {"edges": ["rounded-2:edge:0", "rounded-2:edge:3"], "radius": mm(2)})],
+    "bevelled": plate("bevelled") + [("chamfer", {"edges": ["bevelled-2:edge:2"], "distance": mm(1)})],
+    "taller": plate("taller") + [("sketch_circle", {"plane": "top", "diameter": mm(6)}), ("cut", {"sketch": "taller-3", "depth": mm(5)}),
+                                 ("hole", {"diameter": mm(3), "positions": [{"x": mm(10), "y": mm(5)}], "through_all": True}),
+                                 ("fillet", {"edges": ["taller-2:edge:0"], "radius": mm(1)}),
+                                 ("chamfer", {"edges": ["taller-2:edge:1"], "distance": mm(0.5)}),
+                                 ("modify_dimension", {"parameter": "taller-2.depth", "value": mm(12)})],
+    "wider": plate("wider") + [("hole", {"diameter": mm(4), "depth": mm(3), "positions": [{"x": mm(15), "y": mm(0)}]}),
+                               ("fillet", {"edges": ["wider-2:edge:2"], "radius": mm(1.5)}),
+                               ("modify_dimension", {"parameter": "wider-1.width", "value": mm(50)})],
+}
+
+
+def test_each_fillet_chamfer_and_change_matches_the_kernel_and_names_edges_alike():
+    from adapter_kernel import KernelAdapter
+    w, k = WorkerProxy(freecad_python()), KernelAdapter()
+    try:
+        for doc, steps in EDGES.items():
+            got, want = inspected(w, doc, steps), inspected(k, doc, steps)
+            g, x = got["verification"], want["verification"]
+            assert g["valid"] and abs(g["volume_mm3"] - x["volume_mm3"]) <= 1e-6 * x["volume_mm3"], (doc, g, x)
+            for end in ("min", "max"):
+                assert all(abs(g["bbox_mm"][end][a] - x["bbox_mm"][end][a]) <= 1e-6 for a in "xyz"), (doc, g, x)
+            assert g["counts"] == x["counts"], (doc, g, x)
+            assert got["result"]["edges"] == want["result"]["edges"], doc
+    finally:
+        w.close()
+
+
+def test_a_bad_edge_fillet_or_change_fails_and_changes_nothing():
+    w = WorkerProxy(freecad_python())
+    try:
+        before = inspected(w, "q", plate("q") + [("hole", {"diameter": mm(3), "through_all": True, "positions": [{"x": mm(18), "y": mm(0)}]})])
+        bad = {"unknown_edge": ("fillet", {"edges": ["q-2:edge:99"], "radius": mm(1)}),
+               "sketch_edge": ("fillet", {"edges": ["q-1:edge:0"], "radius": mm(1)}),
+               "too_big": ("fillet", {"edges": ["q-2:edge:0"], "radius": mm(30)}),
+               "no_parameter": ("modify_dimension", {"parameter": "q-2.nothing", "value": mm(5)}),
+               "hole_left_off": ("modify_dimension", {"parameter": "q-1.width", "value": mm(30)})}
+        outs = {name: w.run(op("q", 10 + n, kind, p)) for n, (name, (kind, p)) in enumerate(bad.items())}
+        codes = {name: (o["status"], o["error"]["code"]) for name, o in outs.items()}
+        assert codes == {"unknown_edge": ("failed", "precondition_failed"), "sketch_edge": ("failed", "precondition_failed"),
+                         "too_big": ("failed", "kernel_error"), "no_parameter": ("failed", "precondition_failed"),
+                         "hole_left_off": ("failed", "verification_failed")}, outs
+        assert "(18, 0)" in outs["hole_left_off"]["error"]["message"], outs
+        after = w.run(op("q", 99, "inspect", {}))
+        assert after["verification"] == before["verification"] and after["result"]["edges"] == before["result"]["edges"], after
+        assert not {"q-%d" % n for n in range(10, 15)} & set(after["result"]["features"]), after
     finally:
         w.close()
