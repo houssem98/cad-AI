@@ -37,3 +37,18 @@ A restored screen must pass the honesty test before it ships again: either a rec
 ## Smaller removals
 
 - L10 T6, cad-AI bc755b2: the sidebar's "Enterprise Edition · Unlimited CAD · Upgrade Plan" badge; Engineering Copilot's "Validated Physics" badge and an invented ASME Y14.5 excerpt. Restore only with a real plan system, and only with real standard text.
+
+## One loop per screen, after L17
+
+The human's plan (2026-11-23): once L11 to L17 are done, each screen above gets its own loop to make it world class, built on real records rather than restored as it was. Each loop starts from the old file at pre-l10-features as a visual reference only, and ships only what the honesty test accepts. Order and budgets are set when the first one starts.
+
+| Screen | What its loop builds on |
+|---|---|
+| Overview | the request, job and task-manifest routes |
+| Text-to-CAD | the L5 agent and, for FreeCAD, L12 |
+| Simulation Intelligence | L16 FEM |
+| Verification Center | kernel inspections and task manifests |
+| Reverse Engineering | a mesh or point-cloud import and fit (new) |
+| Projects | a projects table in the store (new) |
+| Integrations | adapter health and manifests: FreeCAD (L11), SolidWorks (L9) |
+| Administration | sign-in, roles, and the real records as its audit ledger (new) |
