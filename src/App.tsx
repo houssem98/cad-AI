@@ -27,7 +27,6 @@ import { DEFAULT_PANELS, panelViewsFromUrl, type PanelId, type PanelView, type P
 // Modals
 import { CommandPaletteModal } from './components/modals/CommandPaletteModal';
 import { VerificationReportModal } from './components/modals/VerificationReportModal';
-import { ExportModal } from './components/modals/ExportModal';
 import { LiveVoiceConversationModal } from './components/agent/LiveVoiceConversationModal';
 
 // Views
@@ -85,7 +84,6 @@ export default function App() {
   // Modals state
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isVerificationReportOpen, setIsVerificationReportOpen] = useState(false);
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isLiveVoiceOpen, setIsLiveVoiceOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
 
@@ -310,12 +308,6 @@ export default function App() {
       <VerificationReportModal
         isOpen={isVerificationReportOpen}
         onClose={() => setIsVerificationReportOpen(false)}
-        parameters={parameters}
-      />
-
-      <ExportModal
-        isOpen={isExportModalOpen}
-        onClose={() => setIsExportModalOpen(false)}
         parameters={parameters}
       />
 
