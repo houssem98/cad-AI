@@ -311,6 +311,12 @@ export class Executor {
     return null;
   }
 
+  // The adapter and CAD application versions, once the worker has named them (L10 T4); an operation refused before then has none.
+  private engine() {
+    const m = this.caps?.manifest;
+    return m ? { adapter: m.adapter, version: m.version, cadVersion: m.cad_version } : null;
+  }
+
   private async capabilities(): Promise<{ manifest: any; calls: Record<string, string> }> {
     this.caps ??= await this.worker.request({ kind: 'capabilities' });
     return this.caps;
@@ -337,7 +343,7 @@ export class Executor {
     const ended = new Date().toISOString();
     try {
       this.store.commit(row, status, {
-        revisionBefore: f.rev, revisionAfter: f.revAfter, command: f.command ?? null, result: { status, result: f.result ?? null, started: f.started, ended },
+        revisionBefore: f.rev, revisionAfter: f.revAfter, command: f.command ?? null, result: { status, result: f.result ?? null, started: f.started, ended, engine: this.engine() },
         validation: f.validation, approval: f.approval ?? { required: false, decision: null }, error: f.error ?? null,
         artifacts: f.artifacts ?? [], started: f.started, ended,
       }, doc, files);

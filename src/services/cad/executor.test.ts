@@ -339,6 +339,24 @@ describe('executor', { timeout: 30000 }, () => {
     expect(tampered.record.errorDetails.message).toContain('changed');
     expect((await ex.health()).ops).toBe(before);
     expect(ex.store.document('doc-2')).toBeUndefined();
+
+    // L10 T4: each record names the engine, and one roll-up per task holds the manifest list of the FreeCAD roadmap.
+    expect(out.record.executionResult.engine).toEqual({ adapter: 'kernel', version: '1', cadVersion: expect.stringMatching(/^build123d \d/) });
+    const m = ex.store.manifest('r1')!;
+    expect(m.taskId).toBe('r1');
+    expect(m.prompt).toBeNull();
+    expect(m.operations.map((o: any) => [o.id, o.status])).toEqual([['p1', 'succeeded'], ['s1', 'succeeded'], ['e1', 'succeeded'],
+      ['x1', 'succeeded'], ['i1', 'failed'], ['i1', 'failed'], ['i1', 'failed']]);
+    expect(m.operations[3].type).toBe('export');
+    expect(m.documents).toEqual(['doc-1', 'doc-2']);
+    expect(m.engine).toEqual(out.record.executionResult.engine);
+    expect(m.errors.map((e: any) => e.code)).toEqual(['kernel_error', 'precondition_failed', 'precondition_failed']);
+    expect(m.verification).toEqual(out.record.validationResult.inspection);
+    expect(m.exports).toEqual([{ path: file.path, sha256: ref.sha256 }]);
+    expect(m.durationMs).toBeGreaterThanOrEqual(0);
+    expect(m.recoveries).toBe(1); // the refused import reloaded doc-2's checkpoint; the two precondition refusals reached no adapter
+    expect(m.outcome).toBe('incomplete');
+    expect(ex.store.manifest('nope')).toBeUndefined();
   });
 
   it('keeps every roadmap record field and sends the kernel millimetres', async () => {

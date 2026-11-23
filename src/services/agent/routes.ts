@@ -55,9 +55,16 @@ export function agentRoutes(executor: Executor, complete: Complete, opts: { appr
     try {
       const out = await text2cad(run.text, { executor, document: run.document, requestId: run.id, signal: run.abort.signal, complete,
         onEvent: (type, data) => emit(run, type, data) });
-      if (out.kind === 'asks') emit(run, 'question', { question: out.question, missing: out.missing });
-      else emit(run, 'done', { status: out.kind === 'part' ? (out.report.unresolved.length ? 'incomplete' : 'succeeded') : out.kind, document: run.document, report: out.report });
+      if (out.kind === 'asks') {
+        executor.store.task(run.id, { outcome: 'asks' });
+        emit(run, 'question', { question: out.question, missing: out.missing });
+      } else {
+        const status = out.kind === 'part' ? (out.report.unresolved.length ? 'incomplete' : 'succeeded') : out.kind;
+        executor.store.task(run.id, { outcome: status }); // before done, so a client that reads the manifest on done sees it
+        emit(run, 'done', { status, document: run.document, report: out.report });
+      }
     } catch (e) {
+      executor.store.task(run.id, { outcome: 'failed' });
       emit(run, 'done', { status: 'failed', document: run.document, report: { text: `Failed: ${(e as Error).message}`, operations: [], inspection: null } });
     } finally {
       run.busy = false;
@@ -71,8 +78,17 @@ export function agentRoutes(executor: Executor, complete: Complete, opts: { appr
     if (!text) return fail(res, 400, 'validation_failed', 'text is required');
     const run: Run = { id: randomUUID(), text, document: nextDocument(), busy: false, abort: new AbortController(), events: [], listeners: new Set(), approvals: new Map() };
     runs.set(run.id, run);
+    executor.store.task(run.id, { prompt: text });
     void start(run);
     res.status(201).json({ id: run.id, document: run.document });
+  });
+
+  // The task's execution manifest, read from the store, so it outlives the run's events (L10 T4).
+  router.get('/api/requests/:id/manifest', (req, res) => {
+    if (!local(req)) return refuse(res);
+    const m = executor.store.manifest(String(req.params.id));
+    if (!m) return fail(res, 404, 'precondition_failed', 'no such request');
+    res.json(m);
   });
 
   router.get('/api/requests/:id/events', (req, res) => {
@@ -92,6 +108,7 @@ export function agentRoutes(executor: Executor, complete: Complete, opts: { appr
     if (!run) return;
     if (run.busy || run.events.at(-1)?.type !== 'question') return fail(res, 409, 'precondition_failed', 'the request is not waiting for an answer');
     run.text = `${run.text}\n${String(req.body?.answer ?? '')}`;
+    executor.store.task(run.id, { prompt: run.text });
     void start(run);
     res.status(204).end();
   });

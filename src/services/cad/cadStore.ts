@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS records (
   error_json TEXT NOT NULL, artifacts_json TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS artifacts (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tasks (request_id TEXT PRIMARY KEY, prompt TEXT, outcome TEXT);
 `;
 
 // A process killed with a store open can leave its -shm mapped for a few seconds, and the next first open then fails with an
@@ -152,6 +153,41 @@ export class CadStore {
       errorDetails: JSON.parse(r.error_json),
       artifactReferences: JSON.parse(r.artifacts_json),
       approval: JSON.parse(r.approval_json),
+    };
+  }
+
+  task(requestId: string, t: { prompt?: string; outcome?: string }) {
+    this.db.prepare(`INSERT INTO tasks (request_id, prompt, outcome) VALUES (?, ?, ?)
+      ON CONFLICT(request_id) DO UPDATE SET prompt = coalesce(excluded.prompt, prompt), outcome = coalesce(excluded.outcome, outcome)`)
+      .run(requestId, t.prompt ?? null, t.outcome ?? null);
+  }
+
+  // One roll-up per task (request), from its records: the manifest list of docs/roadmap/FREECAD_ROADMAP.md (L10 T4).
+  manifest(requestId: string) {
+    const task = this.db.prepare('SELECT prompt, outcome FROM tasks WHERE request_id = ?').get(requestId) as { prompt: string | null; outcome: string | null } | undefined;
+    const rows = (this.db.prepare(`SELECT o.row_id, o.op_id, o.document_id, o.envelope_json, o.status, r.result_json, r.validation_json, r.error_json,
+        r.artifacts_json, r.started_at, r.ended_at FROM operations o LEFT JOIN records r ON r.id = (SELECT max(id) FROM records WHERE operation_row_id = o.row_id)
+      WHERE o.request_id = ? ORDER BY o.rowid`).all(requestId) as any[]).map((r) => ({ ...r, result: JSON.parse(r.result_json ?? 'null'),
+      validation: JSON.parse(r.validation_json ?? '{}'), error: JSON.parse(r.error_json ?? 'null'), artifacts: JSON.parse(r.artifacts_json ?? '[]') }));
+    if (!task && !rows.length) return undefined;
+    const starts: string[] = rows.map((r) => r.started_at).filter(Boolean).sort();
+    const ends: string[] = rows.map((r) => r.ended_at).filter(Boolean).sort();
+    return {
+      taskId: requestId,
+      prompt: task?.prompt ?? null,
+      operations: rows.map((r) => ({ operation: r.row_id, id: r.op_id, type: JSON.parse(r.envelope_json)?.type ?? null, document: r.document_id,
+        status: r.status, plan: JSON.parse(r.envelope_json), started: r.started_at, ended: r.ended_at })),
+      documents: [...new Set(rows.map((r) => r.document_id))],
+      engine: rows.map((r) => r.result?.engine).filter(Boolean).at(-1) ?? null,
+      errors: rows.filter((r) => r.error).map((r) => ({ operation: r.row_id, code: r.error.code, message: r.error.message })),
+      verification: rows.filter((r) => r.status === 'succeeded' && r.validation.inspection).at(-1)?.validation.inspection ?? null,
+      exports: rows.flatMap((r) => r.artifacts).map((a: any) => ({ path: this.artifact(a.id)?.path ?? null, sha256: a.sha256 })),
+      started: starts[0] ?? null,
+      ended: ends.at(-1) ?? null,
+      durationMs: starts.length && ends.length ? Date.parse(ends.at(-1)!) - Date.parse(starts[0]) : null,
+      // A recovery is a document reloaded from its checkpoint after a failed operation or a worker that stopped.
+      recoveries: rows.filter((r) => 'restore' in r.validation).length,
+      outcome: task?.outcome ?? (rows.every((r) => r.status === 'succeeded') ? 'succeeded' : 'incomplete'),
     };
   }
 

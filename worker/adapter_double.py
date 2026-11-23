@@ -22,7 +22,7 @@ class DoubleAdapter(Adapter):
         self.docs, self.last = {}, {}
 
     def capabilities(self):
-        return {"adapter": "test-double", "version": "1", "documents": ["part"], "exports": [],
+        return {"adapter": "test-double", "version": "1", "cad_version": "none", "documents": ["part"], "exports": [],
                 "operations": {t: "unsupported" if t in self.lacks else "supported" for t in TYPES}}
 
     def health(self):

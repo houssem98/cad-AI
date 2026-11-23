@@ -90,3 +90,20 @@ def test_export_to_an_unlisted_format_returns_unsupported():
     op = next(c for c in CASES if c["type"] == "export" and c["params"]["format"] == "brep")
     out = FilelessExportDouble().run(op)
     assert out["status"] == "unsupported" and out["error"]["code"] == "unsupported"
+
+
+class NoCadVersion(DoubleAdapter):
+    def capabilities(self):
+        m = super().capabilities()
+        del m["cad_version"]
+        return m
+
+
+def test_contract_fails_a_manifest_that_does_not_name_its_cad_version():
+    # L10 T4: the task manifest names the CAD application's version, so every adapter must report one.
+    assert "manifest lacks cad_version" in check_adapter(NoCadVersion())
+
+
+def test_the_kernel_reports_the_build123d_it_runs_on():
+    from importlib.metadata import version
+    assert KernelAdapter().capabilities()["cad_version"] == "build123d %s" % version("build123d")

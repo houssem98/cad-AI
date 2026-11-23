@@ -42,7 +42,7 @@ def check_adapter(adapter):
     """Every problem with the adapter, as text; an empty list means it meets the contract."""
     problems = []
     m = adapter.capabilities()
-    for key in ("adapter", "version", "operations", "documents", "exports"):
+    for key in ("adapter", "version", "cad_version", "operations", "documents", "exports"):
         if key not in m:
             problems.append("manifest lacks %s" % key)
     ops = m.get("operations", {})

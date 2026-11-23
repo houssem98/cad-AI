@@ -70,4 +70,20 @@ describe('agent routes', { timeout: 120000 }, () => {
     // The denied change was never made, so the part is reported incomplete, not built as asked (T8 finding).
     expect(events).toMatch(/event: done\ndata: \{"status":"incomplete"/);
   });
+
+  it('keep one manifest per request, with its prompt and final outcome, after the run (L10 T4)', async () => {
+    const port = await serve(scripted(plate));
+    const text = 'Plate 10 mm by 10 mm by 2 mm.';
+    const { id } = JSON.parse((await call(port, 'POST', '/api/requests', { text })).text);
+    expect((await call(port, 'GET', `/api/requests/${id}/events`)).text).toMatch(/event: done\ndata: \{"status":"succeeded"/);
+    const res = await call(port, 'GET', `/api/requests/${id}/manifest`);
+    expect(res.status).toBe(200);
+    const m = JSON.parse(res.text);
+    expect(m).toMatchObject({ taskId: id, prompt: text, outcome: 'succeeded', recoveries: 0, errors: [] });
+    expect(m.operations.map((o: any) => [o.type, o.status])).toEqual([['new_part', 'succeeded'], ['sketch_rectangle', 'succeeded'], ['extrude', 'succeeded']]);
+    expect(m.engine.cadVersion).toMatch(/^build123d \d/);
+    expect(m.verification.valid).toBe(true);
+    expect((await call(port, 'GET', '/api/requests/nope/manifest')).status).toBe(404);
+    expect((await call(port, 'GET', `/api/requests/${id}/manifest`, undefined, { host: 'evil.example' })).status).toBe(403);
+  });
 });

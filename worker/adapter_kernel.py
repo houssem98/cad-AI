@@ -3,6 +3,7 @@ import hashlib
 import json
 import tempfile
 import uuid
+from importlib.metadata import version
 from pathlib import Path
 
 import math
@@ -136,7 +137,7 @@ class KernelAdapter(Adapter):
         self.artifact_dir = artifact_dir
 
     def capabilities(self):
-        return {"adapter": "kernel", "version": "1", "documents": ["part"], "exports": sorted(WRITERS),
+        return {"adapter": "kernel", "version": "1", "cad_version": "build123d %s" % version("build123d"), "documents": ["part"], "exports": sorted(WRITERS),
                 "operations": {t: "supported" for t in TYPES}}
 
     def health(self):
