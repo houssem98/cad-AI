@@ -26,15 +26,15 @@ Checked against code on 2026-11-23. The input says itself that its file tree is 
 
 ## Fake work in the shipped app today
 
-The honesty test walks only the workspace tabs (`cad-AI/e2e/honesty.e2e.ts#for (const tab of ['Feature Tree'`), so module screens escape it. Read 2026-11-23:
+The honesty test walks only the workspace tabs (`cad-AI/e2e/honesty.e2e.ts#for (const tab of ['Feature Tree'`), so module screens escaped it until L10 T2. Read 2026-11-23:
 
-- Text to CAD screen: a timer applies fixed parameters instead of running anything: `cad-AI/src/components/views/TextToCadView.tsx#setTimeout(() => {`, `cad-AI/src/components/views/TextToCadView.tsx#length: 80,`
-- Simulation screen: a made-up stress formula and a timed fake solve: `cad-AI/src/components/views/SimulationIntelligenceView.tsx#* 2.8);`
-- Verification center: fixed sample checks under a "Deterministic B-Rep" badge: `cad-AI/src/components/views/VerificationCenterView.tsx#useState<VerificationCheckItem[]>(INITIAL_VERIFICATION_CHECKS)`, `cad-AI/src/components/views/VerificationCenterView.tsx#Deterministic B-Rep`
-- Overview: demo projects and adapters: `cad-AI/src/components/views/OverviewView.tsx#'Demo Mode'`
-- Only one module screen labels its demo data: `cad-AI/src/components/views/AssemblyIntelligenceView.tsx#data-testid="demo-label"`
+- Text to CAD screen: a timer applies fixed parameters instead of running anything: cad-AI/src/components/views/TextToCadView.tsx, setTimeout with length: 80 (removed in L10)
+- Simulation screen: a made-up stress formula and a timed fake solve: cad-AI/src/components/views/SimulationIntelligenceView.tsx, a factor of 2.8 (removed in L10)
+- Verification center: fixed sample checks under a "Deterministic B-Rep" badge: cad-AI/src/components/views/VerificationCenterView.tsx, state seeded from INITIAL_VERIFICATION_CHECKS (removed in L10)
+- Overview: demo projects and adapters: cad-AI/src/components/views/OverviewView.tsx, a Demo Mode badge (removed in L10)
+- Until L10 T2, only one module screen labelled its demo data: `cad-AI/src/components/views/AssemblyIntelligenceView.tsx#data-testid="demo-label"`
 
-Five more module screens make no API call and were not read line by line; L10 T2 classifies them.
+Five more module screens make no API call and were not read line by line; L10 T2 classified them (its Journal).
 
 Dead code that still ships in the installer (`cad-AI/package.json#"src/**",`): an orchestrator that reports native execution when a flag is set (`cad-AI/src/services/agent/agentOrchestrator.ts#? 'NATIVE_CAD_EXECUTED'`), a verifier that certifies parameters, not geometry (`cad-AI/src/services/verification/verificationEngine.ts#isCertified: failedCount === 0,`), an export dialog nothing opens (`cad-AI/src/App.tsx#const [isExportModalOpen, setIsExportModalOpen] = useState(false);`) whose files are string templates (`cad-AI/src/services/cad/cadGenerators.ts#export function generateSTEPFile(params: CADModelParameters): string {`), and an unused companion (`cad-AI/desktop-companion/bridge.ts#export class DesktopCADCompanion {`).
 
