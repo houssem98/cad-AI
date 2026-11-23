@@ -43,6 +43,9 @@ class WorkerProxy(Adapter):
     def load(self, document, path):
         return self._ask({"kind": "load", "document": document, "path": path})
 
+    def tree(self, document):
+        return self._ask({"kind": "tree", "document": document})
+
     def close(self):
         self.proc.stdin.close()
         self.proc.wait(30)
@@ -335,5 +338,38 @@ def test_a_part_saved_as_fcstd_reopens_in_a_new_worker_inspected_alike_and_still
         assert abs(g["bbox_mm"]["max"]["z"] - 14) <= 1e-6 and abs(g["volume_mm3"] - x["volume_mm3"]) <= 1e-6 * x["volume_mm3"] and g["counts"] == x["counts"], (g, x)
         assert w.load("taller", None) == {"kind": "loaded"}
         assert w.run(op("taller", 98, "inspect", {}))["result"]["features"] == []
+    finally:
+        w.close()
+
+
+# The fixed bracket's operations up to its holes (L11 ledger); its fillet's edges are chosen from the inspection.
+BRACKET = [("sketch_rectangle", {"plane": "top", "width": mm(80), "height": mm(50), "center": {"x": mm(40), "y": mm(25)}}),
+           ("extrude", {"sketch": "bracket-1", "depth": mm(6)}),
+           ("sketch_rectangle", {"plane": "top", "offset": mm(6), "width": mm(6), "height": mm(50), "center": {"x": mm(3), "y": mm(25)}}),
+           ("extrude", {"sketch": "bracket-3", "depth": mm(44)}),
+           ("hole", {"diameter": mm(6.6), "through_all": True, "positions": [{"x": mm(x), "y": mm(y)} for x in (20, 60) for y in (12.5, 37.5)]})]
+BRACKET_TREE = [  # each object the Body builds from, in order, with the objects it reads (L11 T7)
+    {"name": "bracket-1", "type": "Sketcher::SketchObject", "depends_on": []},
+    {"name": "bracket-2", "type": "PartDesign::Pad", "depends_on": ["bracket-1"]},
+    {"name": "bracket-3", "type": "Sketcher::SketchObject", "depends_on": []},
+    {"name": "bracket-4", "type": "PartDesign::Pad", "depends_on": ["bracket-2", "bracket-3"]},
+    {"name": "bracket-5 centres", "type": "Sketcher::SketchObject", "depends_on": []},
+    {"name": "bracket-5", "type": "PartDesign::Hole", "depends_on": ["bracket-4", "bracket-5 centres"]},
+    {"name": "bracket-6", "type": "PartDesign::Fillet", "depends_on": ["bracket-5"]},
+]
+
+
+def test_the_feature_tree_is_read_from_freecads_document_with_its_dependency_edges():
+    w = WorkerProxy(freecad_python())
+    try:
+        edges = inspected(w, "bracket", BRACKET)["result"]["edges"]
+        outer = [e["name"] for e in edges if e["center"][0] == 80 and e.get("direction") == [0, 0, 1]]
+        assert len(outer) == 2, edges
+        assert w.run(op("bracket", 6, "fillet", {"edges": outer, "radius": mm(5)}))["status"] == "succeeded"
+        assert w.run(op("bracket", 7, "assign_material", {"material": "aluminium_6061"}))["status"] == "succeeded"
+        tree = w.tree("bracket")
+        assert tree["status"] == "succeeded" and tree["tree"] == BRACKET_TREE, tree
+        nope = w.tree("nope")
+        assert (nope["status"], nope["error"]["code"]) == ("failed", "precondition_failed"), nope
     finally:
         w.close()

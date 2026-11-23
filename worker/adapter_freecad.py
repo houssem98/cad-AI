@@ -427,6 +427,17 @@ class FreeCADAdapter(Adapter):
                                "ops": {o["id"]: o for o in state["ops"]}, "material": state["material"],
                                "default_material": Materials.MaterialManager().getMaterial(state["default_material"])}
 
+    def inspect_feature_tree(self, document):
+        """Each object the Body builds from, in order, with the objects it reads, from FreeCAD's own document (L11 T7)."""
+        d = self.docs.get(document)
+        if d is None:
+            raise PreconditionFailed("document %s does not exist" % document)
+        body = d["body"]
+        members = ([body.BaseFeature] if body.BaseFeature else []) + list(body.Group)
+        inside = {o.Name for o in members}
+        return {"tree": [{"name": o.Label, "type": o.TypeId, "depends_on": sorted({x.Label for x in o.OutList if x.Name in inside})}
+                         for o in members]}
+
     def inspect_geometry(self, op):
         d = self.docs.get(op["target"]["document"])
         shape = d["body"].Shape if d else None

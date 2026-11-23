@@ -61,6 +61,19 @@ export function RecordTree({ doc }: { doc: DocumentView }) {
           </li>
         ))}
       </ol>
+      {doc.tree && (
+        <>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">Native feature tree</div>
+          <ol className="space-y-1 rounded-lg border border-graphite-2c bg-graphite-1a p-2 text-xs">
+            {doc.tree.map((n) => (
+              <li key={n.name} className="rounded p-1.5">
+                <span className="font-tech text-neutral-100">{n.name}</span> <span className="text-neutral-400">{n.type}</span>
+                {n.depends_on.length > 0 && <span className="text-neutral-500"> ← {n.depends_on.join(', ')}</span>}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </div>
   );
 }

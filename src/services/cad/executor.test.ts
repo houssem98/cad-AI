@@ -289,6 +289,7 @@ describe('executor', { timeout: 30000 }, () => {
     expect(out.view!.inspection!.volume_mm3).toBeCloseTo(40 * 20 * 10, 6);
     expect(out.view!.revision).toBe(3);
     expect(out.view!.recordOperation).toBe(done.operationId);
+    expect(out.view!.tree).toBeNull(); // the kernel reads no native feature tree (L11 T7)
     expect(await ex.view('nope')).toMatchObject({ status: 'failed', error: { code: 'precondition_failed' } });
   });
 

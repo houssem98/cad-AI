@@ -93,10 +93,12 @@ export class Executor {
       if (!doc) return { status: 'failed', error: { code: 'precondition_failed', message: `document ${docId} does not exist` } };
       try {
         const { result } = await this.look(docId);
+        const tree = await this.worker.request({ kind: 'tree', document: docId }); // the CAD application's own tree, or unsupported
         const types = this.store.succeededTypes(docId);
         const last = this.store.lastInspection(docId);
         return { status: 'succeeded', view: { id: docId, revision: doc.revision, material: result.material ?? null,
           features: result.features.map((id: string) => ({ id, type: types.get(id) ?? 'unknown' })),
+          tree: tree.status === 'succeeded' ? tree.tree : null,
           inspection: last?.inspection ?? null, recordOperation: last?.rowId ?? null } };
       } catch (e) {
         if (!(e instanceof WorkerError)) throw e;

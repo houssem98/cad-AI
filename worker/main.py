@@ -41,6 +41,8 @@ def serve(adapter, lines, out):
             reply = {"kind": "result", "id": op.get("id"), "call": METHODS.get(op.get("type")), **body}
         elif kind == "inspect":
             reply = {"kind": "inspected", **adapter.inspect_geometry({"target": {"document": msg["document"]}})}
+        elif kind == "tree":
+            reply = {"kind": "tree", **answer(adapter.inspect_feature_tree, msg["document"], "this adapter reads no native feature tree")}
         elif kind == "tessellate":
             reply = {"kind": "tessellated", **answer(adapter.tessellate, msg["document"], "this adapter has no preview mesh")}
         elif kind == "plan":

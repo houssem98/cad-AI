@@ -30,6 +30,7 @@ export interface DocumentView {
   revision: number;
   material: string | null;
   features: Array<{ id: string; type: string }>;
+  tree: Array<{ name: string; type: string; depends_on: string[] }> | null; // the CAD application's own feature tree (L11 T7)
   inspection: { valid: boolean; volume_mm3: number; bbox_mm: { min: Xyz; max: Xyz }; counts: { solids: number; faces: number; edges: number } } | null;
   recordOperation: string | null;
 }
