@@ -40,7 +40,7 @@ Each tick starts from disk: the ledger and git. Write `started T<n>` in the Jour
 
 ## Stop, checked every tick
 
-- Target: the active loop's signoff task is ticked and the gate passed this tick. The program's target is L8 ticked.
+- Target: the active loop's signoff task is ticked and the gate passed this tick. The first program's target was L8 (ticked 2026-11-15). The FreeCAD program's target is L14 ticked; L15 to L17 extend it.
 - Budget: the active loop's budget in `docs/LOOP_GRAPH.md`.
 - Stall: 3 consecutive ticks with no verdict change and no new failure mode; the same gate failing twice without new evidence; a test weakened to get a pass; a dependency the repo cannot provide. Stall is neither failure nor done. Stop, write the Journal entry, escalate, and do not schedule another tick.
 

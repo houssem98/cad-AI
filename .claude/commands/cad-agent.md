@@ -2,7 +2,7 @@
 description: run one iteration of CAD_AGENT_LOOP.md
 ---
 <!-- generated from CAD_AGENT_LOOP.md · regenerate: node ~/.claude/scripts/loop-prompt.mjs cad-agent --install -->
-Goal: an independently engineered AI CAD agent that matches the reference product's observable workflows: natural language becomes typed, validated CAD operations, a real kernel builds the part, the kernel's own inspection verifies it, and an execution record proves it. No kernel evidence, no geometry claim. Clean room: behavior comes from public docs and observation, never from proprietary code, prompts, assets or branding.
+Goal: an independently engineered AI CAD agent: natural language becomes typed, validated CAD operations; a real CAD application (FreeCAD first, through the same adapter contract the headless kernel passes) builds native parametric features; the application's own inspection plus an independent measurement verify the part; an execution record proves it. No kernel evidence, no geometry claim; a screen with no record behind it claims nothing. Clean room: behavior comes from public docs and observation, never from proprietary code, prompts, assets or branding.
 
 One iteration. Read docs/LOOP_GRAPH.md (driver rules), then docs/LOOP_CONVENTIONS.md, then the active loop's ledger.
 

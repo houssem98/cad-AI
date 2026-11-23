@@ -31,6 +31,14 @@ Phases come from `docs/roadmap/MECAGENT_ROADMAP.md` (a frozen copy of the human'
 - [x] L7 Intelligence. ledger: `docs/loops/L7_INTELLIGENCE.md` · needs: L5. · budget 35 ticks or $35 (25 until 2026-11-14, when T2's fresh holdout, T10, round 2 and its fixes needed 5 more under the human's standing approval; 30 until later that day, when the human added 5 more for round 2's fixes and round 3) · `docs/roadmap/MECAGENT_ROADMAP.md#PHASE 7 — ENGINEERING INTELLIGENCE`
 - [x] L8 Release. ledger: `docs/loops/L8_RELEASE.md` · needs: L6, L7. · budget 25 ticks or $20 (15 until 2026-11-15, when T5's council and T7 needed 5 more under the human's standing approval; 20 until later that day, when the human added 5 more for round 1's fixes and T7) · `docs/roadmap/MECAGENT_ROADMAP.md#PHASE 8 — PRODUCTION READINESS`
 - [ ] L9 SolidWorks. ledger: `docs/loops/L9_SOLIDWORKS.md` · needs: L5. · budget 15 ticks or $20 · `docs/roadmap/MECAGENT_ROADMAP.md#Milestone 1 Natural language → real CAD model → verified output`
+- [ ] L10 Truth. ledger: `docs/loops/L10_TRUTH.md` · needs: L8. · budget 10 ticks or $5 · `docs/roadmap/FREECAD_ROADMAP.md#Stage 0 — Engineering truth and stabilization`
+- [ ] L11 FreeCAD. ledger: `docs/loops/L11_FREECAD.md` · needs: L10. · budget 30 ticks or $10 · `docs/roadmap/FREECAD_ROADMAP.md#1.4 Native workflow #1: Mechanical mounting bracket`
+- [ ] L12 Native agent. ledger: `docs/loops/L12_NATIVE_AGENT.md` · needs: L11. · budget 15 ticks or $10 ($20 until the human halved it on 2026-11-23, L10 T1(d)) · `docs/roadmap/FREECAD_ROADMAP.md#3.2 Recovery agent`
+- [ ] L13 Design intent. ledger: `docs/loops/L13_DESIGN_INTENT.md` · needs: L11. · budget 12 ticks or $5 · `docs/roadmap/FREECAD_ROADMAP.md#2.3 Feature-tree reasoning`
+- [ ] L14 CADBench. ledger: `docs/loops/L14_CADBENCH.md` · needs: L12, L13. · budget 12 ticks or $15 ($30 until the human halved it on 2026-11-23, L10 T1(d)) · `docs/roadmap/FREECAD_ROADMAP.md#4. Build a benchmark that can actually beat MecAgent`
+- [ ] L15 Assembly. ledger: `docs/loops/L15_ASSEMBLY.md` · needs: L14. · budget 12 ticks or $10 · `docs/roadmap/FREECAD_ROADMAP.md#4.2 Assembly intelligence`
+- [ ] L16 FEM. ledger: `docs/loops/L16_FEM.md` · needs: L14. · budget 12 ticks or $5 · `docs/roadmap/FREECAD_ROADMAP.md#4.3 Engineering simulation`
+- [ ] L17 TechDraw. ledger: `docs/loops/L17_TECHDRAW.md` · needs: L14. · budget 12 ticks or $10 · `docs/roadmap/FREECAD_ROADMAP.md#4.1 Drawing intelligence`
 
 One edge per line below; graph-lint compares these edges with the `needs:` above.
 
@@ -47,7 +55,18 @@ flowchart LR
   L5 --> L9[L9 SolidWorks]
   L6 --> L8[L8 Release]
   L7 --> L8
+  L8 --> L10[L10 Truth]
+  L10 --> L11[L11 FreeCAD]
+  L11 --> L12[L12 Native agent]
+  L11 --> L13[L13 Design intent]
+  L12 --> L14[L14 CADBench]
+  L13 --> L14
+  L14 --> L15[L15 Assembly]
+  L14 --> L16[L16 FEM]
+  L14 --> L17[L17 TechDraw]
 ```
+
+FreeCAD program (added 2026-11-23 from `docs/roadmap/FREECAD_ROADMAP.md`, reasoning in `docs/roadmap/FREECAD_PROGRAM.md`): critical path L10 → L11 → L12 → L14. L13 fills L12's waits on human tasks. L15 to L17 add breadth only after L14 has measured the core, and each starts with a spike that may close it as UNSUPPORTED. L9 T0 is still a human task, so by rule 3 the driver passes over L9 to L10.
 
 Critical path: L0 → L1 → L2 → L3 → L5 → L7 → L8. Ticks are sequential; branches matter because a loop waiting on a (human) task does not block its sibling (driver rule 3), so L4 work fills L3 waits and L6 fills L7 waits.
 
