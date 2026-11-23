@@ -34,7 +34,7 @@ The honesty test walks only the workspace tabs (`cad-AI/e2e/honesty.e2e.ts#for (
 - Overview: demo projects and adapters: cad-AI/src/components/views/OverviewView.tsx, a Demo Mode badge (removed in L10)
 - Until L10 T2, only one module screen labelled its demo data: `cad-AI/src/components/views/AssemblyIntelligenceView.tsx#data-testid="demo-label"`
 
-Five more module screens make no API call and were not read line by line; L10 T2 classified them (its Journal).
+Five more module screens make no API call and were not read line by line; L10 T2 classified them (its Journal), and L10 T5a deleted four of them; Engineering Copilot stays, labelled.
 
 Dead code that shipped in the installer until L10 T3 (`cad-AI/package.json#"src/**",`): an orchestrator that reports native execution when a flag is set (cad-AI/src/services/agent/agentOrchestrator.ts#? 'NATIVE_CAD_EXECUTED' (removed in L10)), a verifier that certifies parameters, not geometry (cad-AI/src/services/verification/verificationEngine.ts#isCertified: failedCount === 0, (removed in L10)), an export dialog nothing opens (cad-AI/src/App.tsx#const [isExportModalOpen, setIsExportModalOpen] = useState(false); (removed in L10)) whose files are string templates (cad-AI/src/services/cad/cadGenerators.ts#export function generateSTEPFile(params: CADModelParameters): string { (removed in L10)), and an unused companion (cad-AI/desktop-companion/bridge.ts#export class DesktopCADCompanion { (removed in L10)).
 
