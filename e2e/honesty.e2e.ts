@@ -47,8 +47,10 @@ test('the default workspace claims nothing that no record backs, and labels its 
 
 // Module screens whose data comes from the server or the kernel. Every other screen shows fixed data and must say so (L10 T2).
 const BACKED = ['AI CAD Agent', 'CAD Workspace', 'Drawing-to-CAD', 'Drawing Automation', 'Automation Studio', 'Background Tasks', 'Knowledge Hub'];
-// Screens of fixed samples the human chose to keep, labelled (L10 T5a deleted the rest).
-const LABELLED = ['Assembly Intelligence', 'Engineering Copilot'];
+// Screens of fixed samples, labelled. L10 T8 brought back the eight that T2 and T5a had deleted, at the human's request,
+// until each gets its own loop (docs/roadmap/REMOVED_FEATURES.md in the program repo).
+const LABELLED = ['Assembly Intelligence', 'Engineering Copilot', 'Overview', 'Text-to-CAD', 'Simulation Intelligence',
+  'Verification Center', 'Reverse Engineering', 'Projects', 'Integrations', 'Administration'];
 
 // One record in each backed list, so the walk reads screens that show records, not only their loading or empty states (L10 T6 C8).
 async function seed(page: Page) {

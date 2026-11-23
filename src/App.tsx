@@ -30,12 +30,20 @@ import { VerificationReportModal } from './components/modals/VerificationReportM
 import { LiveVoiceConversationModal } from './components/agent/LiveVoiceConversationModal';
 
 // Views
+import { OverviewView } from './components/views/OverviewView';
+import { TextToCadView } from './components/views/TextToCadView';
 import { DrawingToCadView } from './components/views/DrawingToCadView';
+import { ReverseEngineeringView } from './components/views/ReverseEngineeringView';
 import { AssemblyIntelligenceView } from './components/views/AssemblyIntelligenceView';
 import { DrawingAutomationView } from './components/views/DrawingAutomationView';
 import { EngineeringCopilotView } from './components/views/EngineeringCopilotView';
+import { SimulationIntelligenceView } from './components/views/SimulationIntelligenceView';
 import { AutomationStudioView } from './components/views/AutomationStudioView';
 import { BackgroundTasksView } from './components/views/BackgroundTasksView';
+import { VerificationCenterView } from './components/views/VerificationCenterView';
+import { ProjectsView } from './components/views/ProjectsView';
+import { IntegrationsView } from './components/views/IntegrationsView';
+import { AdministrationView } from './components/views/AdministrationView';
 import { KnowledgeHubView } from './components/views/KnowledgeHubView';
 
 export default function App() {
@@ -202,6 +210,7 @@ export default function App() {
                   <BottomConsole
                     operations={operationHistory}
                     onOpenReport={() => setIsVerificationReportOpen(true)}
+                    onNavigateVerification={() => setCurrentModule('verification-center')}
                     isOpen={isConsoleOpen}
                     onToggleOpen={toggleConsole}
                     doc={doc}
@@ -234,6 +243,7 @@ export default function App() {
               <BottomConsole
                 operations={operationHistory}
                 onOpenReport={() => setIsVerificationReportOpen(true)}
+                onNavigateVerification={() => setCurrentModule('verification-center')}
                 isOpen={isConsoleOpen}
                 onToggleOpen={toggleConsole}
                 doc={doc}
@@ -241,10 +251,29 @@ export default function App() {
             </div>
           )}
 
+          {/* OVERVIEW DASHBOARD */}
+          {currentModule === 'overview' && (
+            <OverviewView
+              onNavigate={setCurrentModule}
+              onOpenReport={() => setIsVerificationReportOpen(true)}
+            />
+          )}
+
+          {/* TEXT TO CAD */}
+          {currentModule === 'text-to-cad' && (
+            <TextToCadView
+              onApplyToCAD={handleUpdateParameters}
+              onNavigateToAgent={() => setCurrentModule('ai-cad-agent')}
+            />
+          )}
+
           {/* DRAWING TO CAD */}
           {currentModule === 'drawing-to-cad' && (
             <DrawingToCadView />
           )}
+
+          {/* REVERSE ENGINEERING */}
+          {currentModule === 'reverse-engineering' && <ReverseEngineeringView />}
 
           {/* ASSEMBLY INTELLIGENCE */}
           {currentModule === 'assembly-intelligence' && <AssemblyIntelligenceView />}
@@ -257,14 +286,44 @@ export default function App() {
           {/* ENGINEERING COPILOT */}
           {currentModule === 'engineering-copilot' && <EngineeringCopilotView />}
 
+          {/* SIMULATION INTELLIGENCE */}
+          {currentModule === 'simulation-intelligence' && (
+            <SimulationIntelligenceView
+              parameters={parameters}
+              onNavigateToAgent={() => setCurrentModule('ai-cad-agent')}
+            />
+          )}
+
           {/* AUTOMATION STUDIO */}
           {currentModule === 'automation-studio' && <AutomationStudioView />}
 
           {/* BACKGROUND TASKS */}
           {currentModule === 'background-tasks' && <BackgroundTasksView />}
 
+          {/* VERIFICATION CENTER */}
+          {currentModule === 'verification-center' && (
+            <VerificationCenterView
+              parameters={parameters}
+              onOpenReportModal={() => setIsVerificationReportOpen(true)}
+            />
+          )}
+
           {/* KNOWLEDGE HUB */}
           {currentModule === 'knowledge-hub' && <KnowledgeHubView />}
+
+          {/* PROJECTS */}
+          {currentModule === 'projects' && (
+            <ProjectsView
+              onSelectProject={setCurrentProject}
+              onNavigateToAgent={() => setCurrentModule('ai-cad-agent')}
+            />
+          )}
+
+          {/* INTEGRATIONS */}
+          {currentModule === 'integrations' && <IntegrationsView />}
+
+          {/* ADMINISTRATION */}
+          {currentModule === 'administration' && <AdministrationView />}
         </main>
       </div>
 

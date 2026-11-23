@@ -5,15 +5,23 @@
 
 import React, { useState } from 'react';
 import {
+  LayoutDashboard,
   Bot,
   Box,
+  FileCode2,
   FileSearch,
+  Scan,
   GitFork,
   FileSpreadsheet,
   Cpu,
+  Activity,
   Workflow,
   Clock,
   BookOpen,
+  ShieldCheck,
+  Folder,
+  Plug,
+  Settings,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -51,15 +59,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const mainNavItems: NavItem[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'ai-cad-agent', label: 'AI CAD Agent', icon: Bot, badge: 'Active' },
     { id: 'cad-workspace', label: 'CAD Workspace', icon: Box },
+    { id: 'text-to-cad', label: 'Text-to-CAD', icon: FileCode2 },
     { id: 'drawing-to-cad', label: 'Drawing-to-CAD', icon: FileSearch },
+    { id: 'reverse-engineering', label: 'Reverse Engineering', icon: Scan },
     { id: 'assembly-intelligence', label: 'Assembly Intelligence', icon: GitFork },
     { id: 'drawing-automation', label: 'Drawing Automation', icon: FileSpreadsheet },
     { id: 'engineering-copilot', label: 'Engineering Copilot', icon: Cpu },
+    { id: 'simulation-intelligence', label: 'Simulation Intelligence', icon: Activity },
     { id: 'automation-studio', label: 'Automation Studio', icon: Workflow },
     { id: 'background-tasks', label: 'Background Tasks', icon: Clock },
     { id: 'knowledge-hub', label: 'Knowledge Hub', icon: BookOpen },
+    { id: 'verification-center', label: 'Verification Center', icon: ShieldCheck },
+  ];
+
+  const adminNavItems: NavItem[] = [
+    { id: 'projects', label: 'Projects', icon: Folder },
+    { id: 'integrations', label: 'Integrations', icon: Plug },
+    { id: 'administration', label: 'Administration', icon: Settings },
   ];
 
   return (
@@ -117,6 +136,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {!isCollapsed && item.badge && !isActive && (
                 <span className="w-1.5 h-1.5 rounded-full bg-steel-500 shrink-0" />
               )}
+            </button>
+          );
+        })}
+
+        {/* Divider */}
+        <div className="my-2 mx-1 border-t border-graphite-20" />
+
+        {/* Secondary Category / Governance */}
+        {adminNavItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = currentModule === item.id;
+
+          return (
+            <button
+              key={item.id}
+              onClick={() => onSelectModule(item.id)}
+              className={`w-full flex items-center rounded-lg font-medium transition-colors group cursor-pointer ${
+                isCollapsed ? 'justify-center p-2' : 'justify-between px-2.5 py-1.5'
+              } ${
+                isActive
+                  ? 'bg-steel-600 text-white shadow-md '
+                  : 'text-neutral-400 hover:text-neutral-100 hover:bg-graphite-19'
+              }`}
+              title={isCollapsed ? item.label : undefined}
+            >
+              <div className="flex items-center gap-2.5 truncate">
+                <Icon
+                  className={`w-4 h-4 shrink-0 transition-colors ${
+                    isActive ? 'text-white' : 'text-neutral-400 group-hover:text-steel-400'
+                  }`}
+                />
+                {!isCollapsed && <span className="truncate text-xs">{item.label}</span>}
+              </div>
             </button>
           );
         })}
