@@ -66,7 +66,7 @@ def serve(adapter, lines, out):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--adapter", choices=["double", "kernel"], default="double")
+    p.add_argument("--adapter", choices=["double", "kernel", "freecad"], default="double")
     p.add_argument("--hang", action="append", default=[], help="double only: hang on this operation type")
     p.add_argument("--fail", action="append", default=[], help="double only: fail on this operation type")
     p.add_argument("--hang-inspect", action="append", default=[], help="double only: hang on the inspect after this type")
@@ -80,6 +80,9 @@ def main():
     if a.adapter == "kernel":
         from adapter_kernel import KernelAdapter  # build123d loads only when the kernel is asked for
         adapter = KernelAdapter(artifact_dir=a.artifacts)
+    elif a.adapter == "freecad":
+        from adapter_freecad import FreeCADAdapter  # needs FreeCAD's own Python (L11)
+        adapter = FreeCADAdapter()
     else:
         adapter = DoubleAdapter(hangs=set(a.hang), fails=set(a.fail), hang_inspect=set(a.hang_inspect))
     serve(adapter, sys.stdin, protocol)
