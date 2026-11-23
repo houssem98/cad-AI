@@ -1,6 +1,6 @@
 # Removed features: backlog
 
-L10 removed these from the shipped app because they showed work that no record backed. The human asked, on 2026-11-23, to keep them for later development. Nothing here ships; this file says where each one is kept and what would make it real.
+L10 removed these from the shipped app because they showed work that no record backed. The human asked, on 2026-11-23, to keep them for later development, and then to have the eight screens back now: L10 T8 restored them, each under a demo label with its false claims reworded. The modules below stay removed. This file says where each one is kept and what would make it real.
 
 ## Where the code is
 
