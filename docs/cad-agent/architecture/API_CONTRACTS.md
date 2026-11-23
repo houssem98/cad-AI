@@ -1,6 +1,6 @@
 # API Contracts
 
-L2 T2, written 2026-11-10. Three contracts: the operation protocol (server to adapter), the HTTP API (UI to server) and the model-client interface (server to DeepSeek). L2 T3 turns the first into code, starting from cad-AI's typed IR (`cad-AI/src/services/cad/cadOperationIR.ts#export interface CADOperationPlan`).
+L2 T2, written 2026-11-10. Three contracts: the operation protocol (server to adapter), the HTTP API (UI to server) and the model-client interface (server to DeepSeek). L2 T3 turns the first into code, starting from cad-AI's typed IR (cad-AI/src/services/cad/cadOperationIR.ts#export interface CADOperationPlan (removed in L10)).
 
 ## 1. Operation protocol
 

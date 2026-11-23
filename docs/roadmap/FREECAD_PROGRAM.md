@@ -36,7 +36,7 @@ The honesty test walks only the workspace tabs (`cad-AI/e2e/honesty.e2e.ts#for (
 
 Five more module screens make no API call and were not read line by line; L10 T2 classified them (its Journal).
 
-Dead code that still ships in the installer (`cad-AI/package.json#"src/**",`): an orchestrator that reports native execution when a flag is set (`cad-AI/src/services/agent/agentOrchestrator.ts#? 'NATIVE_CAD_EXECUTED'`), a verifier that certifies parameters, not geometry (`cad-AI/src/services/verification/verificationEngine.ts#isCertified: failedCount === 0,`), an export dialog nothing opens (`cad-AI/src/App.tsx#const [isExportModalOpen, setIsExportModalOpen] = useState(false);`) whose files are string templates (`cad-AI/src/services/cad/cadGenerators.ts#export function generateSTEPFile(params: CADModelParameters): string {`), and an unused companion (`cad-AI/desktop-companion/bridge.ts#export class DesktopCADCompanion {`).
+Dead code that shipped in the installer until L10 T3 (`cad-AI/package.json#"src/**",`): an orchestrator that reports native execution when a flag is set (cad-AI/src/services/agent/agentOrchestrator.ts#? 'NATIVE_CAD_EXECUTED' (removed in L10)), a verifier that certifies parameters, not geometry (cad-AI/src/services/verification/verificationEngine.ts#isCertified: failedCount === 0, (removed in L10)), an export dialog nothing opens (cad-AI/src/App.tsx#const [isExportModalOpen, setIsExportModalOpen] = useState(false); (removed in L10)) whose files are string templates (cad-AI/src/services/cad/cadGenerators.ts#export function generateSTEPFile(params: CADModelParameters): string { (removed in L10)), and an unused companion (cad-AI/desktop-companion/bridge.ts#export class DesktopCADCompanion { (removed in L10)).
 
 ## Architecture decision
 
