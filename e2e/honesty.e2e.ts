@@ -44,12 +44,14 @@ test('the default workspace claims nothing that no record backs, and labels its 
 
 // Module screens whose data comes from the server or the kernel. Every other screen shows fixed data and must say so (L10 T2).
 const BACKED = ['AI CAD Agent', 'CAD Workspace', 'Drawing-to-CAD', 'Drawing Automation', 'Automation Studio', 'Background Tasks', 'Knowledge Hub'];
+// Screens of fixed samples the human chose to keep, labelled (L10 T5a deleted the rest).
+const LABELLED = ['Assembly Intelligence', 'Engineering Copilot'];
 
 test('every module screen claims nothing that no record backs, and a screen of fixed samples says so', async ({ page }) => {
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Modules' });
   const names = (await nav.getByRole('button').allInnerTexts()).map((s) => s.trim());
-  expect(names).toEqual(expect.arrayContaining(BACKED));
+  expect([...names].sort()).toEqual([...BACKED, ...LABELLED].sort());
   for (const name of names) {
     await nav.getByRole('button', { name, exact: true }).click();
     await noClaims(page, name, expect.soft);

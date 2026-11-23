@@ -7,16 +7,12 @@ export type NavigationModule =
   | 'ai-cad-agent'
   | 'cad-workspace'
   | 'drawing-to-cad'
-  | 'reverse-engineering'
   | 'assembly-intelligence'
   | 'drawing-automation'
   | 'engineering-copilot'
   | 'automation-studio'
   | 'background-tasks'
-  | 'knowledge-hub'
-  | 'projects'
-  | 'integrations'
-  | 'administration';
+  | 'knowledge-hub';
 
 interface Xyz { x: number; y: number; z: number }
 

@@ -1,6 +1,6 @@
 # MechForge AI — Implementation Status & Architecture Tracker
 
-> **Not a status report.** This file describes the original prototype, and much of it never ran: there is no CAD application bridge, and the Overview, Text-to-CAD, Simulation and Verification Center screens were deleted in L10 because they showed work nothing had done. What runs and what each claim rests on is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
+> **Not a status report.** This file describes the original prototype, and much of it never ran: there is no CAD application bridge, and the Overview, Text-to-CAD, Simulation and Verification Center screens were deleted in L10 because they showed work nothing had done, and the Reverse Engineering, Projects, Integrations and Administration screens because they showed only fixed samples. What runs and what each claim rests on is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
 
 | Module / Phase | Status | Implementation Details |
 |---|---|---|

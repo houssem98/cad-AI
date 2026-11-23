@@ -31,15 +31,11 @@ import { LiveVoiceConversationModal } from './components/agent/LiveVoiceConversa
 
 // Views
 import { DrawingToCadView } from './components/views/DrawingToCadView';
-import { ReverseEngineeringView } from './components/views/ReverseEngineeringView';
 import { AssemblyIntelligenceView } from './components/views/AssemblyIntelligenceView';
 import { DrawingAutomationView } from './components/views/DrawingAutomationView';
 import { EngineeringCopilotView } from './components/views/EngineeringCopilotView';
 import { AutomationStudioView } from './components/views/AutomationStudioView';
 import { BackgroundTasksView } from './components/views/BackgroundTasksView';
-import { ProjectsView } from './components/views/ProjectsView';
-import { IntegrationsView } from './components/views/IntegrationsView';
-import { AdministrationView } from './components/views/AdministrationView';
 import { KnowledgeHubView } from './components/views/KnowledgeHubView';
 
 export default function App() {
@@ -251,9 +247,6 @@ export default function App() {
             <DrawingToCadView />
           )}
 
-          {/* REVERSE ENGINEERING */}
-          {currentModule === 'reverse-engineering' && <ReverseEngineeringView />}
-
           {/* ASSEMBLY INTELLIGENCE */}
           {currentModule === 'assembly-intelligence' && <AssemblyIntelligenceView />}
 
@@ -273,20 +266,6 @@ export default function App() {
 
           {/* KNOWLEDGE HUB */}
           {currentModule === 'knowledge-hub' && <KnowledgeHubView />}
-
-          {/* PROJECTS */}
-          {currentModule === 'projects' && (
-            <ProjectsView
-              onSelectProject={setCurrentProject}
-              onNavigateToAgent={() => setCurrentModule('ai-cad-agent')}
-            />
-          )}
-
-          {/* INTEGRATIONS */}
-          {currentModule === 'integrations' && <IntegrationsView />}
-
-          {/* ADMINISTRATION */}
-          {currentModule === 'administration' && <AdministrationView />}
         </main>
       </div>
 
