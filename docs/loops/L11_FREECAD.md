@@ -37,3 +37,4 @@ Deciding rule, fixed before T1 starts: T1 to T11 are ticked; `check_adapter` ret
 - [ ] T13 (human) Signoff. needs: T12. The human opens the T9 `.FCStd` in the FreeCAD GUI and sees the Body, sketches and features. Evidence: the signoff line in the Journal.
 
 ## Journal
+- 2026-11-23 · L11/T0 · human decision in chat, during L10/T1a: "i approve install  FreeCAD at L11 T0." With L10 T1(c), this lets the agent run T0 although it is marked (human): record the winget package id and source here, then install FreeCAD 1.1.x.

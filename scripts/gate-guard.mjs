@@ -19,6 +19,10 @@
 // the ledger tick. So the next-cheapest defence is that a gate may grow but
 // never shrink silently. Deleting an assertion is the shape of that diff.
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+
+const PRODUCT = 'cad-AI';
+const prefixed = (diff, dir) => diff.replace(/^(\+\+\+ b|--- a)\//gm, `$1/${dir}/`);
 
 // Files whose job is to fail. Weakening one is the move this guard is for.
 const GATE_FILE = /(\.test\.|\.spec\.|(^|\/)e2e\/|(^|\/)scripts\/[\w-]*(lint|gate|sweep|eval)[\w-]*\.mjs$)/;
@@ -57,8 +61,9 @@ export function scan(diff) {
     let file = null;
 
     for (const line of diff.split('\n')) {
-        const header = line.match(/^\+\+\+ b\/(.+)$/);
-        if (header) { file = header[1] === '/dev/null' ? null : header[1]; continue; }
+        // A deleted file's diff ends its header with `+++ /dev/null`, so its path comes from `--- a/`.
+        const header = line.match(/^(?:\+\+\+ b|--- a)\/(.+)$/);
+        if (header) { file = header[1]; continue; }
         if (!file || !GATE_FILE.test(file)) continue;
 
         const body = line.slice(1).trim();
@@ -141,8 +146,13 @@ function selfCheck() {
     // Per file, not per line: one file weakening does not mask another passing.
     eq(scan(d('src/x.test.ts', '-  expect(v).toBe(1);', '+  expect(v).toBe(2);')
         + '\n' + d('src/y.test.ts', '-  expect(v).toBe(1);')).length, 2, 'findings are per file');
+    // L10 T1a: a whole test file deleted, and the product repo's own diff.
+    eq(scan('diff --git a/src/x.test.ts b/src/x.test.ts\ndeleted file mode 100644\n--- a/src/x.test.ts\n+++ /dev/null\n-  expect(a).toBe(1);').length,
+        1, 'a deleted test file is a net assertion loss');
+    eq(scan(prefixed(d('e2e/x.e2e.ts', '-  await expect(a).toBeVisible();'), PRODUCT))[0]?.file, `${PRODUCT}/e2e/x.e2e.ts`,
+        'the product repo is guarded under its prefix');
 
-    console.log('gate-guard self-check: 21 assertions passed');
+    console.log('gate-guard self-check: 23 assertions passed');
 }
 
 const args = process.argv.slice(2);
@@ -152,7 +162,11 @@ const acknowledged = args.includes('--acknowledged');
 const range = args.find(a => !a.startsWith('--'));
 // `HEAD` rather than a bare `git diff`, so a staged deletion cannot slip past the
 // guard on its way into the commit it is about to be part of.
-const diff = execFileSync('git', ['diff', '-U0', range ?? 'HEAD'], { encoding: 'utf8', maxBuffer: 64e6 });
+const opts = { encoding: 'utf8', maxBuffer: 64e6 };
+let diff = execFileSync('git', ['diff', '-U0', range ?? 'HEAD'], opts);
+// The product is its own git repo, ignored by this one; without this its tests were never guarded (L10 T1a).
+if (!range && existsSync(`${PRODUCT}/.git`))
+    diff += '\n' + prefixed(execFileSync('git', ['-C', PRODUCT, 'diff', '-U0', 'HEAD'], opts), PRODUCT);
 const findings = scan(diff);
 const bad = blocking(findings);
 const where = range ?? 'HEAD..working tree';
