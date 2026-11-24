@@ -241,6 +241,7 @@ export class Executor {
       command = { call: calls[proposal.type], params: op.params };
       this.store.setStatus(row.rowId, 'running', command);
       const res = await this.worker.request({ kind: 'op', operation: op }, deadline - Date.now(), ctx.signal);
+      if (res.result?.native) command = { ...command, native: res.result.native }; // what the CAD application holds (council C3)
       if (res.status !== 'succeeded') {
         const restore = await this.restore(row.docId);
         return this.finish(row, res.status, { ...base, approval, command, result: res.result, validation: { schema, restore, export: res.verification ?? null }, error: res.error });
@@ -327,13 +328,19 @@ export class Executor {
   // After a worker restart every document is gone from its memory, so all of them come back from their checkpoints.
   private async reloadAll() {
     for (const d of this.store.documents()) {
-      try { await this.worker.request({ kind: 'load', document: d.id, path: d.checkpoint }); } catch { this.store.setDocState(d.id, 'unknown'); }
+      try { await this.load(d.id, d.checkpoint); } catch { this.store.setDocState(d.id, 'unknown'); }
     }
+  }
+
+  // A checkpoint the worker cannot open fails its load and leaves the worker running (council C4).
+  private async load(docId: string, path: string | null) {
+    const r = await this.worker.request({ kind: 'load', document: docId, path });
+    if (r.status === 'failed') throw new Error(`the checkpoint of ${docId} did not load: ${r.error?.message}`);
   }
 
   private async restore(docId: string) {
     try {
-      await this.worker.request({ kind: 'load', document: docId, path: this.store.document(docId)?.checkpoint ?? null });
+      await this.load(docId, this.store.document(docId)?.checkpoint ?? null);
       return await this.look(docId);
     } catch (e) {
       this.store.setDocState(docId, 'unknown');

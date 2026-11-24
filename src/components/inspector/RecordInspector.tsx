@@ -69,6 +69,7 @@ export function RecordTree({ doc }: { doc: DocumentView }) {
               <li key={n.name} className="rounded p-1.5">
                 <span className="font-tech text-neutral-100">{n.name}</span> <span className="text-neutral-400">{n.type}</span>
                 {n.depends_on.length > 0 && <span className="text-neutral-500"> ← {n.depends_on.join(', ')}</span>}
+                {n.dof !== undefined && <span className="text-neutral-500">{` · ${n.constraints} constraints, ${n.dof} degrees of freedom`}</span>}
               </li>
             ))}
           </ol>

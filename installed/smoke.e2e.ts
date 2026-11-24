@@ -70,6 +70,7 @@ test('the installer installs an app that builds a part over its own local server
     execFileSync(join(dir, 'Uninstall cad-AI.exe'), ['/S', `_?=${dir}`]); // _?= runs the uninstaller in place, so it is done when it exits
     expect(existsSync(exe), 'the uninstaller left the app').toBe(false);
     expect(registered(), 'the uninstaller left its registry entry').toBe(false);
+    expect(existsSync(join(process.env.LOCALAPPDATA!, 'react-example-updater')), 'the uninstaller left the installer copy (council K4)').toBe(false);
     expect(await stops(), 'a cad-AI process is still running').toBe(true);
     rmSync(dir, { recursive: true, force: true }); // the in-place uninstaller itself stays behind under _?=
     rmSync(data, { recursive: true, force: true });

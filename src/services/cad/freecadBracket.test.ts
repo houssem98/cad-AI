@@ -14,6 +14,7 @@ function meetsOracle(v: any) {
   expect(Math.abs(v.volume_mm3 - ORACLE_MM3) / ORACLE_MM3).toBeLessThanOrEqual(1e-4);
   const size = (['x', 'y', 'z'] as const).map((a) => v.bbox_mm.max[a] - v.bbox_mm.min[a]);
   size.forEach((s, i) => expect(Math.abs(s - [80, 50, 50][i])).toBeLessThanOrEqual(1e-3));
+  (['x', 'y', 'z'] as const).forEach((a) => expect(Math.abs(v.bbox_mm.min[a]), `${a} min`).toBeLessThanOrEqual(1e-3)); // the corner at the origin (council C5)
   expect(v.counts.solids).toBe(1);
 }
 
@@ -30,7 +31,16 @@ it('builds the fixed bracket in FreeCAD to the oracle, reopens it alike from its
   let ex = await open('freecad');
   let fresh: any, step: { path: string };
   try {
-    for (const o of BRACKET) expect((await ex.execute(o, { requestId: 'bracket' })).status, o.id).toBe('succeeded');
+    const built: Record<string, any> = {};
+    for (const o of BRACKET) {
+      built[o.id] = await ex.execute(o, { requestId: 'bracket' });
+      expect(built[o.id].status, o.id).toBe('succeeded');
+    }
+    // The record's command carries FreeCAD's own fillet, read back from the document, with the edges it resolved (council C3).
+    const fillet = built.b6.record.cadCommand;
+    expect(fillet.call).toBe('create_feature');
+    expect([fillet.native.type, fillet.native.Radius, fillet.native.Base[0]]).toEqual(['PartDesign::Fillet', 5, 'Hole']);
+    expect(fillet.native.Base[1]).toHaveLength(2);
     fresh = await ex.inspect('bracket');
     meetsOracle(fresh.verification);
     expect(fresh.result.cylindrical_faces).toBe(6); // four holes and two fillets
@@ -64,6 +74,9 @@ it('builds the fixed bracket in FreeCAD to the oracle, reopens it alike from its
     meetsOracle(seen.verification);
     expect(seen.result.holes).toBe(4);
     expect(seen.result.hole_list.map((h: any) => [h.diameter, h.depth])).toEqual(Array(4).fill([6.6, 6]));
+    const at = (c: number) => Math.round(c * 1000) / 1000;
+    expect(seen.result.hole_list.map((h: any) => [at(h.point[0]), at(h.point[1])]).sort()) // where the fixed bracket puts them (council C5)
+      .toEqual([[20, 12.5], [20, 37.5], [60, 12.5], [60, 37.5]]);
     expect(seen.result.rounds).toEqual([5, 5]);
     console.log(`bracket: FreeCAD ${fresh.verification.volume_mm3.toFixed(3)} mm3, reopened ${again.verification.volume_mm3.toFixed(3)} mm3, ` +
       `kernel on FreeCAD's STEP ${seen.verification.volume_mm3.toFixed(3)} mm3, oracle ${ORACLE_MM3.toFixed(3)} mm3`);

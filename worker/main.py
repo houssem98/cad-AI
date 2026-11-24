@@ -58,8 +58,11 @@ def serve(adapter, lines, out):
             adapter.save_checkpoint(msg["document"], msg["path"])
             reply = {"kind": "saved"}
         elif kind == "load":
-            adapter.load_checkpoint(msg["document"], msg["path"])
-            reply = {"kind": "loaded"}
+            try:
+                adapter.load_checkpoint(msg["document"], msg["path"])
+                reply = {"kind": "loaded"}
+            except Exception as e:  # a checkpoint that cannot be opened fails its load, not the worker and its other documents (council C4)
+                reply = {"kind": "loaded", "status": "failed", "error": {"code": "kernel_error", "message": str(e)}}
         else:
             reply = {"kind": "error", "message": "unknown kind %r" % kind}
         out.write(json.dumps(reply) + "\n")

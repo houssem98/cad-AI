@@ -47,6 +47,7 @@ console.log(`${passed} of ${RUNS} runs passed`);
 
 const ex = await open();
 let caught = 0;
+let sentFirst = false;
 try {
   const built = await build(ex);
   if (built.length) throw new Error(`the bracket for the planted faults did not build: ${built.join('; ')}`);
@@ -55,18 +56,25 @@ try {
     ['an over-large fillet', () => run(ex, op('f1', 'fillet', { edges: ['b2:edge:4'], radius: mm(30) }))],
     ['a missing sketch', () => run(ex, op('f2', 'extrude', { sketch: 'no-such-sketch', depth: mm(5) }))],
     ['a killed worker', () => {
-      const out = run(ex, op('f3', 'fillet', { edges: ['b2:edge:11'], radius: mm(1) }));
-      (ex as any).worker.proc.kill(); // dies before the operation can answer
-      return out;
+      // a fillet that would succeed; its operation line is written to the worker first, then the worker dies (council C7)
+      const w = (ex as any).worker;
+      const request = w.request.bind(w);
+      w.request = (msg: any, ...rest: any[]) => {
+        const answer = request(msg, ...rest);
+        if (msg.kind === 'op') { w.request = request; sentFirst = true; w.proc.kill(); }
+        return answer;
+      };
+      return run(ex, op('f3', 'fillet', { edges: ['b2:edge:4'], radius: mm(1) }));
     }],
   ];
   for (const [name, plant] of planted) {
     const out = await plant();
     const after = oracleProblems((await ex.inspect('bracket')).verification);
     const failed = out.status === 'failed' && out.record?.status === 'failed';
-    if (failed && !after.length) caught++;
+    const killed = name === 'a killed worker';
+    if (failed && !after.length && (!killed || sentFirst)) caught++;
     console.log(`planted ${name}: ${out.status}, record ${out.record?.status} (${out.record?.errorDetails?.code}: ${out.record?.errorDetails?.message}); ` +
-      `bracket afterwards ${after.length ? `CHANGED ${after.join('; ')}` : 'as built'}`);
+      `bracket afterwards ${after.length ? `CHANGED ${after.join('; ')}` : 'as built'}${killed ? `; operation sent before the kill: ${sentFirst}` : ''}`);
   }
 } finally {
   ex.close();

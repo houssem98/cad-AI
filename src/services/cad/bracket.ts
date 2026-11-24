@@ -26,6 +26,7 @@ export function oracleProblems(v: any): string[] {
   (['x', 'y', 'z'] as const).forEach((a, i) => {
     const size = v.bbox_mm.max[a] - v.bbox_mm.min[a];
     if (!(Math.abs(size - [80, 50, 50][i]) <= 1e-3)) out.push(`${a} size ${size} mm`);
+    if (!(Math.abs(v.bbox_mm.min[a]) <= 1e-3)) out.push(`${a} starts at ${v.bbox_mm.min[a]} mm, not at the origin`);
   });
   if (v.counts.solids !== 1) out.push(`${v.counts.solids} solids`);
   return out;

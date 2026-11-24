@@ -51,6 +51,10 @@ def _placement(p):
 def _geometry(kind, p):
     if kind == "sketch_polyline":
         pts = [V(_mm(q["x"]), _mm(q["y"]), 0) for q in p["points"]]
+        # a point repeating the one before it, or a last point closing onto the first, adds no side (council C9)
+        pts = [q for i, q in enumerate(pts) if i == 0 or (q - pts[i - 1]).Length > 1e-7]
+        if len(pts) > 1 and (pts[-1] - pts[0]).Length <= 1e-7:
+            pts.pop()
     else:
         c = V(_mm(p["center"]["x"]), _mm(p["center"]["y"]), 0) if "center" in p else V(0, 0, 0)
         if kind == "sketch_circle":
@@ -94,6 +98,8 @@ def _verification(shape):
 
 
 def _matches(a, b):
+    if not a["valid"] or a["counts"]["solids"] != b["counts"]["solids"]:  # council C11
+        return False
     if abs(a["volume_mm3"] - b["volume_mm3"]) > VOLUME_TOL * abs(b["volume_mm3"]):
         return False
     return all(abs(a["bbox_mm"][end][axis] - b["bbox_mm"][end][axis]) <= BBOX_TOL_MM for end in ("min", "max") for axis in "xyz")
@@ -116,14 +122,43 @@ def _save(doc, path):
         os.replace(tmp, path)
 
 
+def _rebuild(doc):
+    """FreeCAD opens a file with every object up to date and its stored shape, so a plain recompute does nothing; touching
+    each object makes it rebuild the model from its parameters and solve its sketches again (council C1, C8)."""
+    for o in doc.Objects:
+        o.touch()
+    doc.recompute()
+
+
 def _reopened(path):
-    """A saved document opened on its own and recomputed: its Body's shape, as FreeCAD loads it."""
+    """A saved document opened on its own and rebuilt: its Body's shape, as FreeCAD recomputes it."""
     doc = App.openDocument(path)
     try:
-        doc.recompute()
+        _rebuild(doc)
         return next(o for o in doc.Objects if o.TypeId == "PartDesign::Body").Shape.copy()
     finally:
         App.closeDocument(doc.Name)
+
+
+# What FreeCAD holds for each kind of object the adapter makes, read back as the record's actual CAD command (council C3).
+NATIVE = {"PartDesign::Body": ("AllowCompound",), "Sketcher::SketchObject": ("Placement", "ConstraintCount"),
+          "PartDesign::Pad": ("Profile", "Length", "Midplane", "Reversed"), "PartDesign::Pocket": ("Profile", "Type", "Length", "Midplane", "Reversed"),
+          "PartDesign::Hole": ("Profile", "Diameter", "DrillPoint", "DepthType", "Depth"), "PartDesign::Fillet": ("Base", "Radius"),
+          "PartDesign::Chamfer": ("Base", "Size")}
+
+
+def _value(v):
+    if isinstance(v, (tuple, list)):
+        return [_value(x) for x in v]  # a link with its sub-elements: (object, ["Edge8", ...])
+    if isinstance(v, App.Placement):
+        return {"base": list(v.Base), "rotation": list(v.Rotation.Q)}
+    if hasattr(v, "TypeId") and hasattr(v, "Name"):
+        return v.Name  # a document object
+    return v.Value if hasattr(v, "Value") else v  # a Quantity, in mm
+
+
+def _native(obj):
+    return {"type": obj.TypeId, "name": obj.Name, **{p: _value(getattr(obj, p)) for p in NATIVE.get(obj.TypeId, ())}}
 
 
 def _norm(name):
@@ -223,7 +258,7 @@ class FreeCADAdapter(Adapter):
         d = self._new_doc()
         d["objects"][op["id"]] = d["body"]
         self.docs[op["target"]["document"]] = d
-        return outcome("succeeded", result={"id": op["id"]})
+        return outcome("succeeded", result={"id": op["id"], "native": _native(d["body"])})
 
     def import_document(self, op):
         """The file's solid becomes the base of a new document's Body, so features build on it; it names edges as a
@@ -244,7 +279,7 @@ class FreeCADAdapter(Adapter):
             raise
         d["ops"][op["id"]] = op
         self.docs[op["target"]["document"]] = d
-        return outcome("succeeded", result={"id": op["id"]})
+        return outcome("succeeded", result={"id": op["id"], "native": _native(d["objects"][op["id"]])})
 
     def apply_material(self, op):
         """The name is recorded as given, as the kernel adapter records it, and set on the Body natively when FreeCAD's
@@ -299,7 +334,7 @@ class FreeCADAdapter(Adapter):
             return obj
         d["objects"][op["id"]] = self._change(d, op["id"], make)
         d["ops"][op["id"]] = op
-        return outcome("succeeded", result={"id": op["id"]})
+        return outcome("succeeded", result={"id": op["id"], "native": _native(d["objects"][op["id"]])})
 
     create_sketch = create_feature = _add
 
@@ -313,14 +348,15 @@ class FreeCADAdapter(Adapter):
         if old is None or not (isinstance(old["params"].get(name), dict) and "value" in old["params"][name]):
             raise PreconditionFailed("no length parameter %s" % op["params"]["parameter"])
         ops = {**d["ops"], feature: {**old, "params": {**old["params"], name: op["params"]["value"]}}}
+        replayed = list(ops)[list(ops).index(feature):]
 
         def make():
-            for oid in list(ops)[list(ops).index(feature):]:
+            for oid in replayed:
                 self._configure(d, d["objects"][oid], ops[oid])
                 d["doc"].recompute()
         self._change(d, op["id"], make)
         d["ops"] = ops
-        return outcome("succeeded", result={"id": op["id"]})
+        return outcome("succeeded", result={"id": op["id"], "native": [_native(d["objects"][oid]) for oid in replayed]})
 
     def _configure(self, d, obj, op):
         """Sets every property the operation gives, on a new object or, after a change, on an existing one."""
@@ -347,7 +383,8 @@ class FreeCADAdapter(Adapter):
 
     @staticmethod
     def _removes(shape, tool, what):
-        """Checked before FreeCAD runs the feature, as the kernel adapter checks: the tool must overlap the solid."""
+        """Checked before FreeCAD runs the feature: the tool must overlap the solid as cut so far, as the kernel adapter
+        checks each removal in turn."""
         if shape.common(tool).Volume <= REMOVED_MIN_MM3:
             raise VerificationFailed("%s removed no material" % what)
 
@@ -378,11 +415,13 @@ class FreeCADAdapter(Adapter):
         drills; its centres are a helper sketch on that face, moved with it when a dimension changes."""
         if bool(p.get("through_all")) == ("depth" in p):
             raise PreconditionFailed("a hole needs exactly one of depth and through_all")
-        bb, r = base.BoundBox, _mm(p["diameter"]) / 2
+        bb, r, left = base.BoundBox, _mm(p["diameter"]) / 2, base
         for q in p["positions"]:
             x, y = _mm(q["x"]), _mm(q["y"])
             low, high = (bb.ZMin - 1, bb.ZMax + 1) if p.get("through_all") else (bb.ZMax - _mm(p["depth"]), bb.ZMax)
-            self._removes(base, Part.makeCylinder(r, high - low, V(x, y, low)), "hole at (%g, %g)" % (x, y))
+            tool = Part.makeCylinder(r, high - low, V(x, y, low))
+            self._removes(left, tool, "hole at (%g, %g)" % (x, y))  # against the holes before it too (council C2)
+            left = left.cut(tool)
         centres = hole.Profile[0]
         centres.Placement = App.Placement(V(0, 0, bb.ZMax), App.Rotation())
         centres.deleteAllGeometry()
@@ -441,7 +480,7 @@ class FreeCADAdapter(Adapter):
             return
         doc = App.openDocument(path)
         doc.UndoMode = 1
-        doc.recompute()
+        _rebuild(doc)
         bad = [o.Label for o in doc.Objects if "Invalid" in o.State]
         if bad:
             raise RuntimeError("FreeCAD marked %s invalid on reopening" % ", ".join(bad))
@@ -459,8 +498,12 @@ class FreeCADAdapter(Adapter):
         body = d["body"]
         members = ([body.BaseFeature] if body.BaseFeature else []) + list(body.Group)
         inside = {o.Name for o in members}
+        # each node is named by the operation that made it, since FreeCAD renames a label it already uses (council C10)
+        ids = {o.Name: k for k, o in d["objects"].items() if o.Name != body.Name}
+        ids.update({o.Profile[0].Name: k + " centres" for k, o in d["objects"].items() if o.TypeId == "PartDesign::Hole"})
+        name = lambda o: ids.get(o.Name, o.Label)  # noqa: E731
         sketch = lambda o: {"constraints": o.ConstraintCount, "dof": o.DoF} if o.TypeId == "Sketcher::SketchObject" else {}  # noqa: E731 (L11 T8)
-        return {"tree": [{"name": o.Label, "type": o.TypeId, "depends_on": sorted({x.Label for x in o.OutList if x.Name in inside}),
+        return {"tree": [{"name": name(o), "type": o.TypeId, "depends_on": sorted({name(x) for x in o.OutList if x.Name in inside}),
                           **sketch(o)} for o in members]}
 
     def inspect_geometry(self, op):

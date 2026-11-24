@@ -16,6 +16,7 @@ export class CadWorker {
   private onLine: ((line: string) => void) | null = null;
   private onExit: (() => void) | null = null;
   private stderrTail = '';
+  private exited = '';
   private alive = false;
 
   constructor(private args: string[] = []) {
@@ -27,10 +28,12 @@ export class CadWorker {
     this.proc = proc;
     this.alive = true;
     this.stderrTail = '';
+    this.exited = '';
     proc.stdin.on('error', () => {}); // a write to a worker that has stopped surfaces as its exit
     proc.stderr.on('data', (d) => { if (proc === this.proc) this.stderrTail = (this.stderrTail + d).slice(-4096); });
     createInterface({ input: proc.stdout }).on('line', (line) => { if (proc === this.proc) this.onLine?.(line); });
-    proc.on('exit', () => { if (proc === this.proc) { this.alive = false; this.onExit?.(); } });
+    // How it exited leads a crashed worker's message, which a killed worker's empty stderr left blank (council K2).
+    proc.on('exit', (code, sig) => { if (proc === this.proc) { this.alive = false; this.exited = `the worker exited (${sig ? `signal ${sig}` : `code ${code}`})`; this.onExit?.(); } });
     // A Python that cannot be started (council X3) is a crashed worker, not an unhandled error that stops the server.
     proc.on('error', (e) => { if (proc === this.proc) { this.stderrTail = `the kernel worker could not start: ${e.message}`; this.alive = false; this.onExit?.(); } });
   }
@@ -67,7 +70,7 @@ export class CadWorker {
         end();
         try { resolve(JSON.parse(line)); } catch { this.restart(); reject(new WorkerError('worker_crashed', `not a protocol line: ${line.slice(0, 200)}`)); }
       };
-      this.onExit = () => { const tail = this.stderrTail; end(); this.start(); reject(new WorkerError('worker_crashed', tail)); };
+      this.onExit = () => { const why = [this.exited, this.stderrTail].filter(Boolean).join(': '); end(); this.start(); reject(new WorkerError('worker_crashed', why)); };
       this.proc.stdin.write(JSON.stringify(msg) + '\n');
     });
   }

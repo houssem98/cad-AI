@@ -1,7 +1,7 @@
 import pytest
 
 from adapter import Adapter, outcome
-from adapter_contract import CASES, TYPES, check_adapter
+from adapter_contract import CASES, EXPORT_FORMATS, TYPES, check_adapter
 from adapter_double import DoubleAdapter
 from adapter_kernel import KernelAdapter
 from operation_schema import validate_operation
@@ -25,6 +25,10 @@ def test_contract_cases_are_valid_operations():
 
 def test_every_operation_type_has_a_contract_case():
     assert {op["type"] for op in CASES} == set(TYPES)
+
+
+def test_every_export_format_has_a_contract_case():
+    assert {op["params"]["format"] for op in CASES if op["type"] == "export"} == set(EXPORT_FORMATS)
 
 
 class LyingDouble(DoubleAdapter):

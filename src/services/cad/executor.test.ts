@@ -134,6 +134,31 @@ describe('executor', { timeout: 30000 }, () => {
     expect((await ex.execute(PART[0], { requestId: 'r1' })).status).toBe('succeeded');
   });
 
+  it('names how a worker killed while it held an operation exited, in the record (council K2)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cad-exec-'));
+    const ex = await Executor.open({ dbPath: join(dir, 'cad.db'), dataDir: dir, workerArgs: ['--hang', 'new_part'] });
+    opened.push(ex);
+    const w = (ex as any).worker;
+    const request = w.request.bind(w);
+    w.request = (msg: any, ...rest: any[]) => {
+      const answer = request(msg, ...rest);
+      if (msg.kind === 'op') { w.request = request; w.proc.kill(); } // the operation is written, then its worker dies
+      return answer;
+    };
+    const out = await ex.execute(PART[0], { requestId: 'r1' });
+    expect(out.record.errorDetails.code).toBe('worker_crashed');
+    expect(out.record.errorDetails.message).toMatch(/^the worker exited/);
+  });
+
+  it('marks a document unknown when its checkpoint cannot be loaded, and keeps every other document (council C4)', async () => {
+    const { ex } = await start(['--fail', 'extrude']);
+    expect((await ex.execute(on('doc-2', PART[0]), { requestId: 'r1' })).status).toBe('succeeded');
+    writeFileSync(ex.store.document('doc-1')!.checkpoint as string, 'not a checkpoint');
+    expect((await ex.execute(EXTRUDE, { requestId: 'r1' })).status).toBe('failed');
+    expect(ex.store.document('doc-1')?.state).toBe('unknown');
+    expect((await ex.inspect('doc-2')).result.features).toEqual(['p1']);
+  });
+
   it('runs concurrent requests one at a time, each with its record', async () => {
     const { ex } = await start();
     const outs = await Promise.all([1, 2, 3].map((n) => ex.execute(op(`c${n}`, 'sketch_circle', { plane: 'top', diameter: mm(n) }), { requestId: 'r1' })));
