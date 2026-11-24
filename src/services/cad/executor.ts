@@ -23,12 +23,22 @@ export interface ExecutorOptions {
   dbPath: string;
   dataDir: string;
   workerArgs?: string[];
+  python?: string; // the worker's interpreter; CAD_PYTHON, then python, when unset
   deadlineMs?: (type: string) => number;
   approve?: (op: any) => Promise<Decision>;
   permissions?: Record<string, Permission>;
 }
 interface TypedError { code: string; message: string; details?: object }
 export interface Outcome { operationId: string; status: string; record: any; error?: TypedError }
+
+// The adapter the server runs and its interpreter (L12 T1): the kernel by default, or FreeCAD on FreeCAD's own Python.
+export function engineConfig(env: Record<string, string | undefined>): Pick<ExecutorOptions, 'workerArgs' | 'python'> {
+  const adapter = env.CAD_ADAPTER || 'kernel';
+  if (adapter === 'kernel') return { workerArgs: ['--adapter', 'kernel'], python: env.CAD_PYTHON };
+  if (adapter !== 'freecad') throw new Error(`CAD_ADAPTER is ${adapter}; it must be kernel or freecad`);
+  if (!env.FREECAD_PYTHON) throw new Error("CAD_ADAPTER is freecad, so FREECAD_PYTHON must name FreeCAD's bundled python.exe");
+  return { workerArgs: ['--adapter', 'freecad'], python: env.FREECAD_PYTHON };
+}
 
 function toMm(v: any): any {
   if (Array.isArray(v)) return v.map(toMm);
@@ -50,7 +60,7 @@ export class Executor {
   static async open(opts: ExecutorOptions): Promise<Executor> {
     mkdirSync(join(opts.dataDir, 'checkpoints'), { recursive: true });
     mkdirSync(join(opts.dataDir, 'artifacts'), { recursive: true });
-    const worker = new CadWorker([...(opts.workerArgs ?? []), '--artifacts', join(opts.dataDir, 'artifacts')]);
+    const worker = new CadWorker([...(opts.workerArgs ?? []), '--artifacts', join(opts.dataDir, 'artifacts')], opts.python);
     const ex = new Executor(new CadStore(opts.dbPath), worker, opts);
     await ex.reloadAll();
     for (const row of ex.store.unfinished()) {

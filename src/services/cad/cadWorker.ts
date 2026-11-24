@@ -19,12 +19,12 @@ export class CadWorker {
   private exited = '';
   private alive = false;
 
-  constructor(private args: string[] = []) {
+  constructor(private args: string[] = [], private python?: string) {
     this.start();
   }
 
   private start() {
-    const proc = spawn(process.env.CAD_PYTHON ?? 'python', [WORKER, ...this.args], { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+    const proc = spawn(this.python ?? process.env.CAD_PYTHON ?? 'python', [WORKER, ...this.args], { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
     this.proc = proc;
     this.alive = true;
     this.stderrTail = '';

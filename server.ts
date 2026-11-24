@@ -11,7 +11,7 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, Modality } from '@google/genai';
 import { mkdirSync, rmSync } from 'node:fs';
-import { Executor, type Decision } from './src/services/cad/executor';
+import { engineConfig, Executor, type Decision } from './src/services/cad/executor';
 import { modelClient } from './src/services/model/modelClient';
 import { agentRoutes, local } from './src/services/agent/routes';
 import { drawingRoutes } from './src/services/agent/drawingRoutes';
@@ -166,7 +166,7 @@ async function startServer() {
   if (process.env.CAD_DATA_FRESH) rmSync(dataDir, { recursive: true, force: true });
   mkdirSync(dataDir, { recursive: true });
   let approve = (_op: any): Promise<Decision> => Promise.resolve('denied');
-  const executor = await Executor.open({ dbPath: path.join(dataDir, 'cad.db'), dataDir, workerArgs: ['--adapter', 'kernel'], approve: (op) => approve(op) });
+  const executor = await Executor.open({ dbPath: path.join(dataDir, 'cad.db'), dataDir, ...engineConfig(process.env), approve: (op) => approve(op) });
   const recordings = path.resolve(__dirname, 'src/services/agent/recordings') + path.sep;
   const mode = (process.env.MODEL_MODE ?? 'live') as 'live' | 'replay' | 'record';
   // The spend counter belongs to this install's data, not to the code (council X4); job workers inherit the path.
