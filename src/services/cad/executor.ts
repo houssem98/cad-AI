@@ -176,17 +176,19 @@ export class Executor {
   }
 
   // A vector drawing read back into a spec and a request for the agent, or a question (L7 T2); a raster image is unsupported.
-  readDrawing(path: string): Promise<{ status: string; drawing?: any; error?: TypedError }> {
-    return this.serial(async () => {
-      try {
-        const r = await this.worker.request({ kind: 'read_drawing', path });
-        return r.status === 'succeeded' ? { status: 'succeeded', drawing: r.drawing } : { status: r.status, error: r.error };
-      } catch (e) {
-        if (!(e instanceof WorkerError)) throw e;
-        await this.reloadAll();
-        return { status: 'failed', error: { code: e.code, message: e.message } };
-      }
-    });
+  // A drawing is a file, not a CAD document, so the kernel's Python reads it whichever adapter builds the part: FreeCAD's own
+  // Python has no ezdxf (L12 T2). The reader needs no adapter, so it runs on the test double, and only for this one request.
+  async readDrawing(path: string): Promise<{ status: string; drawing?: any; error?: TypedError }> {
+    const reader = new CadWorker(['--adapter', 'double']); // CAD_PYTHON, the kernel's, or python
+    try {
+      const r = await reader.request({ kind: 'read_drawing', path });
+      return r.status === 'succeeded' ? { status: 'succeeded', drawing: r.drawing } : { status: r.status, error: r.error };
+    } catch (e) {
+      if (!(e instanceof WorkerError)) throw e;
+      return { status: 'failed', error: { code: e.code, message: e.message } };
+    } finally {
+      reader.close();
+    }
   }
 
   // The worker answers one request at a time, so every public call waits for the one before it.

@@ -232,6 +232,19 @@ def test_each_fillet_chamfer_and_change_matches_the_kernel_and_names_edges_alike
         w.close()
 
 
+def test_the_inspection_measures_holes_rounds_and_bevels_as_the_kernel_does():
+    """L12 T2 finding: the drawing check and the text-to-CAD eval grade hole_list, rounds and bevels, which FreeCAD's inspection lacked."""
+    from adapter_kernel import KernelAdapter
+    w, k = WorkerProxy(freecad_python()), KernelAdapter()
+    keys = ("holes", "hole_list", "rounds", "bevels")
+    try:
+        for doc, steps in {**CUTS, **EDGES}.items():
+            got, want = inspected(w, doc, steps)["result"], inspected(k, doc, steps)["result"]
+            assert {key: got.get(key) for key in keys} == {key: want[key] for key in keys}, doc
+    finally:
+        w.close()
+
+
 def test_a_bad_edge_fillet_or_change_fails_and_changes_nothing():
     w = WorkerProxy(freecad_python())
     try:

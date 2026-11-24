@@ -23,6 +23,14 @@ def answer(call, document, missing):
         return {"status": "failed", "error": {"code": "kernel_error", "message": str(e)}}
 
 
+def read_drawing(path):
+    try:
+        from drawing_read import read_drawing as read  # ezdxf loads only when a drawing is read
+    except ImportError as e:  # FreeCAD's bundled Python has no ezdxf; the import stopped the worker (L12 T2)
+        raise Unsupported("this worker's Python cannot read drawings: %s" % e)
+    return read(path)
+
+
 def serve(adapter, lines, out):
     ops = 0
     for line in lines:
@@ -52,7 +60,6 @@ def serve(adapter, lines, out):
         elif kind == "draw":
             reply = {"kind": "drawn", **answer(lambda d: adapter.draw_document(d, msg["folder"]), msg["document"], "this adapter cannot draw a part")}
         elif kind == "read_drawing":
-            from drawing_read import read_drawing  # ezdxf loads only when a drawing is read
             reply = {"kind": "drawing_read", **answer(lambda p: {"drawing": read_drawing(p)}, msg["path"], "")}
         elif kind == "save":
             adapter.save_checkpoint(msg["document"], msg["path"])

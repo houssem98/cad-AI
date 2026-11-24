@@ -6,6 +6,7 @@ last good shape of an invalid feature without raising (L11 T1), so the body's sh
 """
 import hashlib
 import json
+import math
 import os
 import re
 import uuid
@@ -95,6 +96,46 @@ def _verification(shape):
     return {"valid": shape.isValid(), "volume_mm3": shape.Volume,
             "bbox_mm": {"min": _xyz(bb.XMin, bb.YMin, bb.ZMin), "max": _xyz(bb.XMax, bb.YMax, bb.ZMax)},
             "counts": {"solids": len(shape.Solids), "faces": len(shape.Faces), "edges": len(shape.Edges)}}
+
+
+def _measure(shape):
+    """The kernel adapter's _measure read from FreeCAD's shape, by the same rules (L12 T2): the drawing check and the
+    text-to-CAD eval grade these. A hole is a concave cylinder closing a full turn over one stretch of its axis; rounds are
+    convex part-turn cylinders; bevels are the widths of planar faces on no axis plane."""
+    groups, rounds, bevels = {}, [], []
+    for f in shape.Faces:
+        u0, u1, v0, v1 = f.ParameterRange
+        um, vm = (u0 + u1) / 2, (v0 + v1) / 2
+        if isinstance(f.Surface, Part.Plane):
+            n = f.normalAt(um, vm)
+            if max(abs(n.x), abs(n.y), abs(n.z)) < 1 - 1e-6:
+                bevels.append(round(f.Area / max(e.Length for e in f.Edges), 3))
+            continue
+        if not isinstance(f.Surface, Part.Cylinder):
+            continue
+        o, d, r = f.Surface.Center, f.Surface.Axis, f.Surface.Radius
+        p = f.valueAt(um, vm)
+        if f.normalAt(um, vm).dot(p - o - d * (p - o).dot(d)) >= 0:
+            if u1 - u0 < 2 * math.pi - 1e-6:
+                rounds.append(round(r, 3))
+            continue
+        if max((d.x, d.y, d.z), key=abs) < 0:
+            d = App.Vector(-d.x, -d.y, -d.z)
+        foot = o - d * o.dot(d)
+        key = tuple(round(c, 4) for c in (foot.x, foot.y, foot.z, d.x, d.y, d.z, r))
+        ts = [(v.Point - foot).dot(d) for v in f.Vertexes]
+        groups.setdefault(key, []).append([min(ts), max(ts), u1 - u0])
+    holes = []
+    for key, stretches in groups.items():
+        merged = []
+        for lo, hi, turn in sorted(stretches):
+            if merged and lo <= merged[-1][1] + 1e-6:
+                merged[-1][1], merged[-1][2] = max(merged[-1][1], hi), merged[-1][2] + turn
+            else:
+                merged.append([lo, hi, turn])
+        holes += [{"diameter": round(2 * key[6], 3), "depth": round(hi - lo, 3), "point": list(key[:3]), "direction": list(key[3:6])}
+                  for lo, hi, turn in merged if turn > 2 * math.pi - 1e-6]
+    return {"holes": len(holes), "hole_list": holes, "rounds": sorted(rounds), "bevels": sorted(bevels)}
 
 
 def _matches(a, b):
@@ -514,5 +555,6 @@ class FreeCADAdapter(Adapter):
         last = next((k for k in reversed(d["ops"]) if d["ops"][k]["type"] in NAMED), None) if d else None
         result = {"features": list(d["objects"]) if d else [], "material": d["material"] if d else None, "area_mm2": shape.Area if shape else 0,
                   "cylindrical_faces": sum(f.Surface.TypeId == "Part::GeomCylinder" for f in shape.Faces) if shape else 0,
-                  "edges": _edge_list(shape, last) if shape else []}
+                  "edges": _edge_list(shape, last) if shape else [],
+                  **(_measure(shape) if shape else {"holes": 0, "hole_list": [], "rounds": [], "bevels": []})}
         return outcome("succeeded", result=result, verification=_verification(shape))

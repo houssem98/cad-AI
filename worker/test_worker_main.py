@@ -43,3 +43,13 @@ def test_a_drawing_the_worker_cannot_read_or_draw_is_unsupported(tmp_path):
     [read, drawn] = replies(DoubleAdapter(), {"kind": "read_drawing", "path": str(scan)}, {"kind": "draw", "document": "x", "folder": str(tmp_path)})
     assert read["status"] == "unsupported" and "raster" in read["error"]["message"], read
     assert drawn["status"] == "unsupported", drawn
+
+
+def test_a_python_without_the_drawing_reader_answers_unsupported_and_keeps_serving(tmp_path, monkeypatch):
+    # L12 T2 finding: FreeCAD's bundled Python has no ezdxf, and the import stopped the worker (exit code 1).
+    import sys
+    monkeypatch.setitem(sys.modules, "ezdxf", None)
+    monkeypatch.delitem(sys.modules, "drawing_read", raising=False)
+    [read, health] = replies(DoubleAdapter(), {"kind": "read_drawing", "path": str(tmp_path / "plate.dxf")}, {"kind": "health"})
+    assert read["status"] == "unsupported" and "ezdxf" in read["error"]["message"], read
+    assert health["kind"] == "health", health
