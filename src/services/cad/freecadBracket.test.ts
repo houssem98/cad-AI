@@ -3,27 +3,12 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
+import { BRACKET, ORACLE_MM3, op } from './bracket';
 import { Executor } from './executor';
 
 // L11 T9: the fixed bracket (docs/loops/L11_FREECAD.md, pre-registered 2026-11-23), built by the executor on the FreeCAD
 // worker from a fixed operation list with no model and checked against the analytic oracle; reopened from its native
 // checkpoint and inspected again; its STEP re-imported and measured by the kernel worker as a second witness.
-const ORACLE_MM3 = 80 * 50 * 6 + 6 * 50 * 44 - 4 * Math.PI * 3.3 ** 2 * 6 - 2 * (5 ** 2 - (Math.PI * 5 ** 2) / 4) * 6; // 36314.53
-const mm = (value: number) => ({ value, unit: 'mm' });
-const op = (id: string, type: string, params: object, document = 'bracket') => ({
-  id, target: { document }, type, params, preconditions: [], status: 'pending', result: null, verification: null, error: null,
-});
-const BRACKET = [
-  op('b0', 'new_part', { name: 'bracket' }),
-  op('b1', 'sketch_rectangle', { plane: 'top', width: mm(80), height: mm(50), center: { x: mm(40), y: mm(25) } }),
-  op('b2', 'extrude', { sketch: 'b1', depth: mm(6) }),
-  op('b3', 'sketch_rectangle', { plane: 'top', offset: mm(6), width: mm(6), height: mm(50), center: { x: mm(3), y: mm(25) } }),
-  op('b4', 'extrude', { sketch: 'b3', depth: mm(44) }),
-  op('b5', 'hole', { diameter: mm(6.6), through_all: true, positions: [[20, 12.5], [20, 37.5], [60, 12.5], [60, 37.5]].map(([x, y]) => ({ x: mm(x), y: mm(y) })) }),
-  op('b6', 'fillet', { edges: ['b2:edge:8', 'b2:edge:11'], radius: mm(5) }), // the base's two vertical edges at X = 80
-  op('b7', 'assign_material', { material: 'aluminium_6061' }),
-];
-
 function meetsOracle(v: any) {
   expect(v.valid).toBe(true);
   expect(Math.abs(v.volume_mm3 - ORACLE_MM3) / ORACLE_MM3).toBeLessThanOrEqual(1e-4);
