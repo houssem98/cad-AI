@@ -260,6 +260,7 @@ def test_a_bad_edge_fillet_or_change_fails_and_changes_nothing():
                          "too_big": ("failed", "kernel_error"), "no_parameter": ("failed", "precondition_failed"),
                          "hole_left_off": ("failed", "verification_failed")}, outs
         assert "(18, 0)" in outs["hole_left_off"]["error"]["message"], outs
+        assert outs["too_big"]["error"]["message"].endswith("invalid: BRep_API: command not done"), outs  # FreeCAD's own reason (L12 T3)
         after = w.run(op("q", 99, "inspect", {}))
         assert after["verification"] == before["verification"] and after["result"]["edges"] == before["result"]["edges"], after
         assert not {"q-%d" % n for n in range(10, 15)} & set(after["result"]["features"]), after

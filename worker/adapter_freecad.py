@@ -269,9 +269,10 @@ class FreeCADAdapter(Adapter):
         try:
             out = make()
             doc.recompute()
-            bad = [o.Label for o in doc.Objects if "Invalid" in o.State]
+            # each with FreeCAD's own reason, which the record keeps as the failed feature's error (L12 T3)
+            bad = ["%s invalid: %s" % (o.Label, o.getStatusString()) for o in doc.Objects if "Invalid" in o.State]
             if bad:
-                raise RuntimeError("FreeCAD marked %s invalid" % ", ".join(bad))
+                raise RuntimeError("FreeCAD marked %s" % "; ".join(bad))
         except Exception:
             doc.abortTransaction()
             doc.recompute()
