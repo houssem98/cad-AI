@@ -6,6 +6,7 @@
 // its reason; UNTESTED is not allowed there.
 // L8 T5 (council X5, X8): a cited literal must name a test, the start of an it()/test() title or a pytest `def test_`;
 // PRODUCTION READY needs the human's T6 signoff; the Security table has one row per T3 requirement, under the Parity rules.
+// L11 T11: the FreeCAD table has one row per capability L11 built in FreeCAD, under the Parity rules.
 // Before the report, the lint must catch planted faults: a module row removed, a claim row removed, a claim row with neither
 // a test nor UNSUPPORTED, a PRODUCTION READY row backed by a fragment of a test file, and a Security row with no test.
 //
@@ -20,6 +21,8 @@ const WORDS = ['PRODUCTION READY', 'PARTIALLY IMPLEMENTED', 'MOCKED', 'UNTESTED'
 const TEST_FILE = /(\.test\.ts|\.e2e\.ts|\/test_[a-z0-9_]+\.py)$/;
 const SECURITY = ['Keys in the OS credential store', 'No key in logs or the bundle', 'Permission levels per tool',
   'Audit trail of every operation', 'Structured logs', 'Rate and resource limits'];
+const FREECAD = ['Adapter contract', 'Sketch and pad', 'Cut and hole', 'Edges and dimensions', 'Material and exchange',
+  'Native save and reopen', 'Native feature tree', 'Sketch constraints', 'Bracket workflow'];
 const signed = readFileSync(LEDGER, 'utf8').includes('- [x] T6 (human) Signoff');
 
 // The names of the tests a file holds: it()/test() titles as written, and pytest functions as `def test_...`.
@@ -78,7 +81,7 @@ function problems(report, heading, keys, label, strict) {
   return out;
 }
 const check = (r) => [...problems(r, '## Modules', modules, 'module'), ...problems(r, '## Parity', claims, 'parity claim', true),
-  ...problems(r, '## Security', SECURITY, 'security requirement', true)];
+  ...problems(r, '## Security', SECURITY, 'security requirement', true), ...problems(r, '## FreeCAD', FREECAD, 'FreeCAD capability', true)];
 
 if (modules.length < 10 || claims.length < 20) {
   console.log(`readiness-lint: read ${modules.length} matrix modules and ${claims.length} parity claims; a table or list was not read`);
@@ -97,6 +100,7 @@ const planted = {
   'a parity claim with neither a test nor UNSUPPORTED': [swap('| P1 |', '| P1 | UNTESTED | none | |'), 'P1: neither'],
   'a PRODUCTION READY row backed by a fragment of a test file': [swap(`| ${modules[0]} |`, `| ${modules[0]} | PRODUCTION READY | \`cad-AI/src/services/log.test.ts#it(\` | |`), `${modules[0]}: "it(" is not the start of a test name`],
   'a Security row with no test': [swap(`| ${SECURITY[3]} |`, `| ${SECURITY[3]} | PRODUCTION READY | none | |`), `${SECURITY[3]}: PRODUCTION READY with no test cited`],
+  'a report missing a FreeCAD row': [lines.filter((l) => !l.startsWith(`| ${FREECAD[0]} |`)), 'no row for FreeCAD capability'],
 };
 for (const [what, [faulty, expected]] of Object.entries(planted)) {
   if (!check(faulty.join('\n')).some((p) => p.startsWith(expected))) {
@@ -107,5 +111,5 @@ for (const [what, [faulty, expected]] of Object.entries(planted)) {
 const found = check(report);
 for (const p of found) console.log(`readiness-lint: ${p}`);
 const covered = (label, n) => n - found.filter((p) => p.startsWith(`no row for ${label}`)).length;
-console.log(`readiness-lint: ${modules.length} matrix modules, ${covered('module', modules.length)} with a row; ${claims.length} parity claims, ${covered('parity claim', claims.length)} with a row; ${SECURITY.length} security requirements, ${covered('security requirement', SECURITY.length)} with a row; ${found.length} problem(s)`);
+console.log(`readiness-lint: ${modules.length} matrix modules, ${covered('module', modules.length)} with a row; ${claims.length} parity claims, ${covered('parity claim', claims.length)} with a row; ${SECURITY.length} security requirements, ${covered('security requirement', SECURITY.length)} with a row; ${FREECAD.length} FreeCAD capabilities, ${covered('FreeCAD capability', FREECAD.length)} with a row; ${found.length} problem(s)`);
 process.exit(found.length ? 1 : 0);
