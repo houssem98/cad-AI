@@ -28,6 +28,10 @@ if (!(runs >= 1) || (holdout && runs < 3)) {
 }
 
 const adapter = args.includes('--adapter') ? args[args.indexOf('--adapter') + 1] : 'kernel';
+if (!adapter || adapter.startsWith('--')) { // a bare --adapter would run the kernel and log "undefined" (council L12 T6 C9)
+  console.error('eval-text2cad: --adapter needs a name, kernel or freecad');
+  process.exit(2);
+}
 
 await import(new URL('node_modules/tsx/dist/esm/api/index.mjs', CAD)).then((m) => m.register());
 const { Executor, engineConfig } = await import(new URL('src/services/cad/executor.ts', CAD));
