@@ -40,6 +40,7 @@ test('the installer installs an app that builds a part over its own local server
     expect(existsSync(exe)).toBe(true);
     const packaged = join(dir, 'resources', 'app');
     expect(existsSync(join(packaged, 'src/services/agent/recordings/spend.json')), 'the spend counter ships with the code (council X4)').toBe(false);
+    expect(files(join(packaged, 'src')).filter((f) => /\.test\.tsx?$/.test(f)), 'a test file ships in the installer (L12 T0)').toEqual([]);
     const keyed = files(packaged).filter((f) => !f.includes(`${join('app', 'node_modules')}`) && KEY.test(readFileSync(f, 'latin1')));
     expect(keyed, 'a key shape in the installed files (council X13)').toEqual([]);
 

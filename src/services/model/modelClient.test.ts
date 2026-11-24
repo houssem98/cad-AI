@@ -40,7 +40,7 @@ describe('model client', () => {
 
   it('never calls the network in replay mode', async () => {
     const s = setup();
-    await expect(s.client('replay')(msg)).rejects.toThrow(/no recorded response/);
+    await expect(s.client('replay')(msg)).rejects.toThrow(/no recorded response .* after: hi$/);
     expect(s.calls).toHaveLength(0);
   });
 

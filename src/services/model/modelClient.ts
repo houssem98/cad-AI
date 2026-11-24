@@ -75,7 +75,8 @@ export function modelClient(o: ClientOptions): Complete {
       thinking: { type: 'disabled' }, ...(json && { response_format: { type: 'json_object' } }) };
     const file = join(o.recordings, `${createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 16)}.json`);
     if (o.mode !== 'live' && existsSync(file)) return parse(JSON.parse(readFileSync(file, 'utf8')).response);
-    if (o.mode === 'replay') throw new ModelError(`no recorded response ${file}`);
+    // The last message names what changed from the recording, such as a tool result a slow worker turned into a timeout (L12 T0).
+    if (o.mode === 'replay') throw new ModelError(`no recorded response ${file} after: ${String((messages.at(-1) as { content?: unknown } | undefined)?.content).slice(0, 300)}`);
     mkdirSync(dirname(o.spendFile), { recursive: true }); // before the call: a billed call must always be counted
     return turn(o.spendFile, signal, async () => {
       const before = spent(o.spendFile);
