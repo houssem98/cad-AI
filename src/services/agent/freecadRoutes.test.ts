@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { CadStore } from '../cad/cadStore';
 import { engineConfig, Executor } from '../cad/executor';
+import { handlers } from '../jobs/handlers';
 import { modelClient } from '../model/modelClient';
 import { agentRoutes } from './routes';
 
@@ -49,7 +51,31 @@ describe('the adapter the server runs (L12 T1)', { timeout: 600000 }, () => {
     const m = await (await fetch(`${base}/api/requests/${id}/manifest`)).json();
     expect(m.engine).toMatchObject({ adapter: 'freecad', cadVersion: expect.stringMatching(/^FreeCAD \d+\.\d+\.\d+$/) });
     expect(m.verification.volume_mm3).toBeCloseTo(30000, 3);
+    // Valid, and 100 by 60 by 5 mm, not another box of the same volume (council L12 T6 C7).
+    expect(m.verification.valid).toBe(true);
+    const extents = ['x', 'y', 'z'].map((k) => m.verification.bbox_mm.max[k] - m.verification.bbox_mm.min[k]).sort((a, b) => a - b);
+    [5, 60, 100].forEach((want, i) => expect(Math.abs(extents[i] - want)).toBeLessThanOrEqual(0.05));
     expect(m.operations.length).toBeGreaterThan(0);
     for (const o of m.operations) expect(ex.store.record(o.operation).executionResult.engine, o.type).toEqual(m.engine);
+  });
+
+  // Council L12 T6 C2: a background text-to-CAD job builds on the adapter the configuration names, as the server's requests do.
+  it('runs a recorded text-to-CAD job on the FreeCAD worker the configuration names', async () => {
+    expect(process.env.FREECAD_PYTHON, "set FREECAD_PYTHON to FreeCAD's bundled python.exe (L11 T1); this test fails rather than skips").toBeTruthy();
+    const saved = { CAD_ADAPTER: process.env.CAD_ADAPTER, MODEL_MODE: process.env.MODEL_MODE };
+    Object.assign(process.env, { CAD_ADAPTER: 'freecad', MODEL_MODE: 'replay' });
+    const dir = mkdtempSync(join(tmpdir(), 'freecad-job-'));
+    try {
+      const out = await handlers.text2cad({ request: 'Plate 100 mm by 60 mm by 5 mm.' }, { jobId: 'j', dir });
+      expect(out.verified, JSON.stringify(out)).toBe(true);
+      const store = new CadStore(join(dir, 'cad.db'));
+      try {
+        expect(store.manifest('j')!.engine).toMatchObject({ adapter: 'freecad', cadVersion: expect.stringMatching(/^FreeCAD \d+\.\d+\.\d+$/) });
+      } finally {
+        store.close();
+      }
+    } finally {
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
   });
 });

@@ -68,8 +68,11 @@ export async function text2cad(request: string, ctx: Text2CadContext): Promise<T
   if (res.status === 'done' && inspection?.valid) {
     const assumed = spec.spec.assumptions.length ? ` Assumed: ${spec.spec.assumptions.join('; ')}.` : '';
     const incomplete = unresolved.length ? ` Incomplete: ${unresolved.length} requested operation${unresolved.length > 1 ? 's' : ''} failed and ${unresolved.length > 1 ? 'were' : 'was'} not redone: ${unresolved.map((u) => `${u.type}: ${u.error}`).join('; ')}.` : '';
+    // The CAD application that measured, by the record's engine: FreeCAD names its version, the kernel stays "the kernel" (L12 T6 C6).
+    const engine = executor.store.record(last!.operationId).executionResult?.engine;
+    const measurer = engine?.adapter === 'freecad' ? engine.cadVersion : 'the kernel';
     return { kind: 'part', report: { operations, unresolved, inspection,
-      text: `${document}: ${recorded} operations recorded; the kernel measures one valid solid, ${n(inspection.volume_mm3)} mm3, ${extents(inspection).map(n).join(' × ')} mm.${incomplete}${assumed}` } };
+      text: `${document}: ${recorded} operations recorded; ${measurer} measures one valid solid, ${n(inspection.volume_mm3)} mm3, ${extents(inspection).map(n).join(' × ')} mm.${incomplete}${assumed}` } };
   }
   if (res.status === 'cancelled') {
     const message = `Cancelled by the user; ${recorded} operations had been recorded.`;

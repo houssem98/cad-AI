@@ -16,6 +16,13 @@ const mm = (value: number) => ({ value, unit: 'mm' });
 const op = (document: string, id: string, type: string, params: object) =>
   ({ id, target: { document }, type, params, preconditions: [], status: 'pending', result: null, verification: null, error: null });
 const PLATE = 'Plate 100 mm by 60 mm by 5 mm.';
+// The job test's request (src/services/jobs/text2cadJob.test.ts), which the gate replays to its end on the kernel (council L12 T6 C1).
+const HOLE = 'A 40 mm x 40 mm x 5 mm plate with a 6 mm through hole centred 30 mm from the plate centre along X.';
+// What a case ends with: a part by its validity, volume and sorted extents (council L12 T6 C7), or the kind and message.
+const outcome = (out: any) => out.kind === 'part'
+  ? ['part', out.report.inspection.valid, +out.report.inspection.volume_mm3.toFixed(3),
+    ['x', 'y', 'z'].map((k) => +(out.report.inspection.bbox_mm.max[k] - out.report.inspection.bbox_mm.min[k]).toFixed(3)).sort((a, b) => a - b)]
+  : [out.kind, out.message ?? out.question];
 const DRAWN = [op('src', 'p', 'new_part', { name: 'plate' }), op('src', 's', 'sketch_rectangle', { plane: 'top', width: mm(120), height: mm(80) }),
   op('src', 'x', 'extrude', { sketch: 's', depth: mm(10) }),
   op('src', 'h', 'hole', { diameter: mm(6), through_all: true, positions: [[-50, -30], [50, -30], [50, 30], [-50, 30]].map(([x, y]) => ({ x: mm(x), y: mm(y) })) })];
@@ -41,8 +48,10 @@ function counted() {
 const CASES: Record<string, (adapter: 'kernel' | 'freecad', complete: Complete) => Promise<unknown>> = {
   'the plate request': async (adapter, complete) => {
     const out = await text2cad(PLATE, { executor: await executor(adapter), document: 'plate', requestId: 'r', complete });
-    return out.kind === 'part' ? ['part', +out.report.inspection.volume_mm3.toFixed(3)] : [out.kind, (out as any).message];
+    return outcome(out);
   },
+  'the hole request of the job test': async (adapter, complete) =>
+    outcome(await text2cad(HOLE, { executor: await executor(adapter), document: 'part', requestId: 'r', complete })),
   'a sketch the schema refuses': async (adapter, complete) => {
     const res = await runToolLoop('Call new_part, then call sketch_rectangle on the top plane with width 0 mm and height 50 mm.',
       { complete, executor: await executor(adapter), document: 'plate', requestId: 'r1' });
@@ -62,7 +71,7 @@ const CASES: Record<string, (adapter: 'kernel' | 'freecad', complete: Complete) 
     const drawn = await source.drawing('src');
     expect(drawn.status).toBe('succeeded');
     const out = await drawing2cad(drawn.files!.dxf, { executor: await executor(adapter), document: 'e2e-drawn', requestId: 'r', complete });
-    return out.kind === 'part' ? ['part', +out.report.inspection.volume_mm3.toFixed(3)] : [out.kind, (out as any).message];
+    return outcome(out);
   },
 };
 

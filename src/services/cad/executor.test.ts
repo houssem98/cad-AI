@@ -92,6 +92,15 @@ describe('executor', { timeout: 30000 }, () => {
     expect(await features(ex)).toEqual(['p1', 's1']);
   });
 
+  it('names its adapter on a record refused before any operation ran (L12 T6 C5)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cad-exec-'));
+    const ex = await Executor.open({ dbPath: join(dir, 'cad.db'), dataDir: dir });
+    opened.push(ex);
+    const out = await ex.execute({ ...PART[0], params: {} }, { requestId: 'r1' });
+    expect(out.record.errorDetails.code).toBe('validation_failed');
+    expect(out.record.executionResult.engine).toEqual({ adapter: 'test-double', version: '1', cadVersion: 'none' });
+  });
+
   it('restores and records an operation left running when the server stopped', async () => {
     const { ex, dir } = await start();
     ex.store.insertOperation({ rowId: 'crash-1', opId: 'e1', docId: 'doc-1' }, 'r1', EXTRUDE);
@@ -103,6 +112,7 @@ describe('executor', { timeout: 30000 }, () => {
     expect(rec.status).toBe('failed');
     expect(rec.errorDetails.code).toBe('worker_crashed');
     expect(rec.cadCommand).toEqual({ call: 'extrude', params: { depth: 10 } }); // council D17: the command sent is kept
+    expect(rec.executionResult.engine).toEqual({ adapter: 'test-double', version: '1', cadVersion: 'none' }); // L12 T6 C5
     expect(await features(again)).toEqual(['p1', 's1']);
   });
 

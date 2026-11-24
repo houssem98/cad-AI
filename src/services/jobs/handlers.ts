@@ -1,15 +1,17 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Executor, type Outcome } from '../cad/executor';
+import { engineConfig, Executor, type ExecutorOptions, type Outcome } from '../cad/executor';
 import { text2cad, type Text2CadResult } from '../agent/text2cad';
 
 export interface JobContext { jobId: string; dir: string }
 type Handler = (input: any, ctx: JobContext) => Promise<{ verified: boolean; result?: unknown; error?: { code: string; message: string } }>;
 
-const open = (ctx: JobContext) => {
+// A text-to-CAD job builds on the adapter the server's configuration names (L12 T6 C2); STEP-to-CAD stays on the kernel,
+// whose rebuild plan and solid comparison no other adapter has.
+const open = (ctx: JobContext, engine: Pick<ExecutorOptions, 'workerArgs' | 'python'> = { workerArgs: ['--adapter', 'kernel'] }) => {
   mkdirSync(ctx.dir, { recursive: true });
-  return Executor.open({ dbPath: join(ctx.dir, 'cad.db'), dataDir: ctx.dir, workerArgs: ['--adapter', 'kernel'] });
+  return Executor.open({ dbPath: join(ctx.dir, 'cad.db'), dataDir: ctx.dir, ...engine });
 };
 const op = (id: string, document: string, type: string, params: object) =>
   ({ id, target: { document }, type, params, preconditions: [], status: 'pending', result: null, verification: null, error: null });
@@ -25,7 +27,7 @@ export const jobVerified = (out: Text2CadResult, exported: { status: string } | 
   out.kind === 'part' && out.report.unresolved.length === 0 && exported?.status === 'succeeded';
 
 const text2cadJob: Handler = async (input, ctx) => {
-  const executor = await open(ctx);
+  const executor = await open(ctx, engineConfig(process.env));
   try {
     const out = await text2cad(String(input?.request ?? ''), { executor, document: 'part', requestId: ctx.jobId });
     if (out.kind === 'asks') throw new Error(`the request needs an answer first: ${out.question}`);

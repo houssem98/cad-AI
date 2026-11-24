@@ -63,6 +63,9 @@ export class Executor {
     const worker = new CadWorker([...(opts.workerArgs ?? []), '--artifacts', join(opts.dataDir, 'artifacts')], opts.python);
     const ex = new Executor(new CadStore(opts.dbPath), worker, opts);
     await ex.reloadAll();
+    // Named before any record is written, so a refusal or a crash found at restart names its adapter too (L12 T6 C5); a worker
+    // that cannot start leaves it unnamed, and the first operation's record says why.
+    await ex.capabilities().catch(() => undefined);
     for (const row of ex.store.unfinished()) {
       const rev = ex.store.document(row.docId)?.revision ?? 0;
       const base = { started: new Date().toISOString(), rev, revAfter: rev };
