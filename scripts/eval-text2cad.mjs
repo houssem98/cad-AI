@@ -5,6 +5,7 @@
 //   node scripts/eval-text2cad.mjs                       improvement set, 1 run, a line per case
 //   node scripts/eval-text2cad.mjs --holdout --runs 3    the deciding analysis of docs/loops/L5_AGENT.md
 //   node scripts/eval-text2cad.mjs --self-check          every case's reference build passes and every planted fault is caught
+//   add --adapter freecad to any of these to build and grade in FreeCAD (FREECAD_PYTHON set) instead of the kernel (L12 T5)
 //
 // A case expects "part" or "asks". A part passes when the kernel finds one valid solid whose bounding-box extents, sorted,
 // are each within 0.05 mm of size_mm (placement and orientation are not graded), whose volume is within 0.5 %, whose hole
@@ -26,8 +27,11 @@ if (!(runs >= 1) || (holdout && runs < 3)) {
   process.exit(2);
 }
 
+const adapter = args.includes('--adapter') ? args[args.indexOf('--adapter') + 1] : 'kernel';
+
 await import(new URL('node_modules/tsx/dist/esm/api/index.mjs', CAD)).then((m) => m.register());
-const { Executor } = await import(new URL('src/services/cad/executor.ts', CAD));
+const { Executor, engineConfig } = await import(new URL('src/services/cad/executor.ts', CAD));
+const engine = engineConfig({ ...process.env, CAD_ADAPTER: adapter }); // throws on an unknown adapter or a missing FREECAD_PYTHON
 const load = (dir) => JSON.parse(readFileSync(new URL(`../evals/text2cad/${dir}cases.json`, import.meta.url), 'utf8'));
 
 const fmt = (xs) => `[${xs.map((x) => +x.toFixed(3)).join(', ')}]`;
@@ -97,7 +101,7 @@ async function attempt(ex, c, build, document) {
 
 async function withExecutor(f) {
   const dir = mkdtempSync(join(tmpdir(), 'text2cad-'));
-  const ex = await Executor.open({ dbPath: join(dir, 'cad.db'), dataDir: dir, workerArgs: ['--adapter', 'kernel'] });
+  const ex = await Executor.open({ dbPath: join(dir, 'cad.db'), dataDir: dir, ...engine });
   try {
     return await f(ex);
   } finally {
@@ -184,10 +188,10 @@ async function evaluate() {
     green &&= ok;
     const line = `${holdout ? 'holdout' : 'improvement'} run ${run}: ${passed} of ${cases.length} passed (bar ${bar}), ${asked} of ${asks} missing-dimension cases asked · ${ok ? 'meets' : 'below'} the rule`;
     console.log(line);
-    log(`${line} (${agent ? 'agent' : 'no agent'}, run ${run} of ${runs})`);
+    log(`${line} (${agent ? 'agent' : 'no agent'}, ${adapter}, run ${run} of ${runs})`);
   }
   console.log(`eval-text2cad: ${green ? 'meets' : 'below'} the deciding rule over ${runs} run${runs > 1 ? 's' : ''}`);
-  log(`${holdout ? 'holdout' : 'improvement'}: ${green ? 'meets' : 'below'} the rule over ${runs} run(s); model spend $${(spentNow() - spentBefore).toFixed(4)}`);
+  log(`${holdout ? 'holdout' : 'improvement'} on ${adapter}: ${green ? 'meets' : 'below'} the rule over ${runs} run(s); model spend $${(spentNow() - spentBefore).toFixed(4)}`);
   return green;
 }
 

@@ -4,3 +4,9 @@
 2026-11-12T16:39:38.583Z holdout run 2: 14 of 15 passed (bar 12), 3 of 3 missing-dimension cases asked · meets the rule (agent, run 2 of 3)
 2026-11-12T16:41:50.968Z holdout run 3: 15 of 15 passed (bar 12), 3 of 3 missing-dimension cases asked · meets the rule (agent, run 3 of 3)
 2026-11-12T16:41:50.974Z holdout: meets the rule over 3 run(s); model spend $0.0622
+2026-11-24T19:22:17.728Z improvement run 1: 25 of 25 passed (bar 20), 5 of 5 missing-dimension cases asked · meets the rule (agent, freecad, run 1 of 1)
+2026-11-24T19:22:17.731Z improvement on freecad: meets the rule over 1 run(s); model spend $0.0259
+2026-11-24T19:24:08.192Z holdout run 1: 14 of 15 passed (bar 12), 3 of 3 missing-dimension cases asked · meets the rule (agent, freecad, run 1 of 3)
+2026-11-24T19:26:24.788Z holdout run 2: 14 of 15 passed (bar 12), 3 of 3 missing-dimension cases asked · meets the rule (agent, freecad, run 2 of 3)
+2026-11-24T19:28:26.482Z holdout run 3: 14 of 15 passed (bar 12), 3 of 3 missing-dimension cases asked · meets the rule (agent, freecad, run 3 of 3)
+2026-11-24T19:28:26.484Z holdout on freecad: meets the rule over 3 run(s); model spend $0.0580
