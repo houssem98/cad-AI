@@ -349,11 +349,11 @@ BRACKET = [("sketch_rectangle", {"plane": "top", "width": mm(80), "height": mm(5
            ("extrude", {"sketch": "bracket-3", "depth": mm(44)}),
            ("hole", {"diameter": mm(6.6), "through_all": True, "positions": [{"x": mm(x), "y": mm(y)} for x in (20, 60) for y in (12.5, 37.5)]})]
 BRACKET_TREE = [  # each object the Body builds from, in order, with the objects it reads (L11 T7)
-    {"name": "bracket-1", "type": "Sketcher::SketchObject", "depends_on": []},
+    {"name": "bracket-1", "type": "Sketcher::SketchObject", "depends_on": [], "constraints": 12, "dof": 0},
     {"name": "bracket-2", "type": "PartDesign::Pad", "depends_on": ["bracket-1"]},
-    {"name": "bracket-3", "type": "Sketcher::SketchObject", "depends_on": []},
+    {"name": "bracket-3", "type": "Sketcher::SketchObject", "depends_on": [], "constraints": 12, "dof": 0},
     {"name": "bracket-4", "type": "PartDesign::Pad", "depends_on": ["bracket-2", "bracket-3"]},
-    {"name": "bracket-5 centres", "type": "Sketcher::SketchObject", "depends_on": []},
+    {"name": "bracket-5 centres", "type": "Sketcher::SketchObject", "depends_on": [], "constraints": 12, "dof": 0},
     {"name": "bracket-5", "type": "PartDesign::Hole", "depends_on": ["bracket-4", "bracket-5 centres"]},
     {"name": "bracket-6", "type": "PartDesign::Fillet", "depends_on": ["bracket-5"]},
 ]
@@ -373,3 +373,38 @@ def test_the_feature_tree_is_read_from_freecads_document_with_its_dependency_edg
         assert (nope["status"], nope["error"]["code"]) == ("failed", "precondition_failed"), nope
     finally:
         w.close()
+
+
+PLANTED = """
+import json
+from adapter_freecad import FreeCADAdapter
+import FreeCAD as App, Part
+mm = lambda v: {"value": v, "unit": "mm"}
+op = lambda n, kind, p: {"id": "p-%d" % n, "target": {"document": "p"}, "type": kind, "params": p, "preconditions": [],
+                         "status": "pending", "result": None, "verification": None, "error": None}
+a = FreeCADAdapter()
+outs = [a.run(op(0, "new_part", {"name": "p"})), a.run(op(1, "sketch_rectangle", {"plane": "top", "width": mm(40), "height": mm(20)})),
+        a.run(op(2, "extrude", {"sketch": "p-1", "depth": mm(10)})), a.run(op(3, "sketch_circle", {"plane": "top", "diameter": mm(6)}))]
+assert [o["status"] for o in outs] == ["succeeded"] * 4, outs
+a.docs["p"]["objects"]["p-3"].addGeometry(Part.LineSegment(App.Vector(0, 30, 0), App.Vector(10, 40, 0)), False)  # planted: a free line
+a.docs["p"]["doc"].recompute()
+print(json.dumps(a.inspect_feature_tree("p")["tree"]))
+"""
+
+
+def test_every_sketch_the_adapter_makes_is_fully_constrained_and_a_planted_free_line_is_not():
+    """L11 T8: each sketch reports its constraint count and remaining degrees of freedom from FreeCAD's solver."""
+    shapes = {d: [(k, {**p, "sketch": "%s-1" % d} if k == "extrude" else p) for k, p in steps] for d, steps in SHAPES.items()}
+    w = WorkerProxy(freecad_python())
+    try:
+        for doc, steps in {**shapes, "wider": EDGES["wider"], "bracket": BRACKET}.items():
+            inspected(w, doc, steps)
+            sketches = [n for n in w.tree(doc)["tree"] if n["type"] == "Sketcher::SketchObject"]
+            assert sketches and all(n["dof"] == 0 and n["constraints"] > 0 for n in sketches), (doc, sketches)
+    finally:
+        w.close()
+    out = subprocess.run([freecad_python(), "-c", PLANTED], cwd=Path(__file__).parent, capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr
+    nodes = {n["name"]: n for n in json.loads(out.stdout.strip().splitlines()[-1])}
+    assert (nodes["p-1"]["dof"], nodes["p-1"]["constraints"]) == (0, 12), nodes
+    assert nodes["p-3"]["dof"] == 4 and nodes["p-3"]["constraints"] == 3, nodes  # the circle is fixed; the planted line is not

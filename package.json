@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist dist-server",
     "lint": "tsc --noEmit",
-    "test": "vitest run --maxWorkers=2",
+    "test": "vitest run --maxWorkers=2 --exclude \"**/freecad*.test.ts\" && vitest run --maxWorkers=1 freecad",
     "e2e": "playwright test",
     "dist": "vite build && electron-builder --win nsis",
     "smoke": "playwright test -c installed.config.ts"

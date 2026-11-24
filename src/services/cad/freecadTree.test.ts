@@ -27,9 +27,9 @@ it('views a FreeCAD document with its native feature tree and dependency edges',
     const out = await ex.view('bracket');
     expect(out.status).toBe('succeeded');
     expect(out.view!.tree).toEqual([
-      { name: 'b1', type: 'Sketcher::SketchObject', depends_on: [] },
+      { name: 'b1', type: 'Sketcher::SketchObject', depends_on: [], constraints: 12, dof: 0 },
       { name: 'b2', type: 'PartDesign::Pad', depends_on: ['b1'] },
-      { name: 'b3', type: 'Sketcher::SketchObject', depends_on: [] },
+      { name: 'b3', type: 'Sketcher::SketchObject', depends_on: [], constraints: 12, dof: 0 },
       { name: 'b4', type: 'PartDesign::Pad', depends_on: ['b2', 'b3'] },
     ]);
   } finally {

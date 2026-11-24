@@ -14,6 +14,7 @@ from pathlib import Path
 import FreeCAD as App
 import Materials
 import Part
+import Sketcher
 
 from adapter import Adapter, PreconditionFailed, VerificationFailed, outcome
 from adapter_contract import TYPES
@@ -57,6 +58,25 @@ def _geometry(kind, p):
         w, h = _mm(p["width"]) / 2, _mm(p["height"]) / 2
         pts = [c + V(-w, -h, 0), c + V(w, -h, 0), c + V(w, h, 0), c + V(-w, h, 0)]
     return [Part.LineSegment(a, b) for a, b in zip(pts, pts[1:] + pts[:1])]
+
+
+def _constraints(geometry, kind=None, p=None):
+    """Constraints that fix a sketch fully from the operation's own numbers, so FreeCAD's solver leaves it no freedom
+    (L11 T8): circles by radius and centre; a rectangle by its closed corners, sides, width, height and first corner;
+    a polyline by its closed corners and each corner's place."""
+    C = Sketcher.Constraint
+    if all(isinstance(g, Part.Circle) for g in geometry):
+        return [c for i, g in enumerate(geometry)
+                for c in (C("Radius", i, g.Radius), C("DistanceX", -1, 1, i, 3, g.Center.x), C("DistanceY", -1, 1, i, 3, g.Center.y))]
+    n = len(geometry)
+    out = [C("Coincident", i, 2, (i + 1) % n, 1) for i in range(n)]
+    if kind == "sketch_rectangle":
+        a = geometry[0].StartPoint
+        return out + [C("Horizontal", 0), C("Horizontal", 2), C("Vertical", 1), C("Vertical", 3),
+                      C("DistanceX", 0, 1, 0, 2, _mm(p["width"])), C("DistanceY", 1, 1, 1, 2, _mm(p["height"])),
+                      C("DistanceX", -1, 1, 0, 1, a.x), C("DistanceY", -1, 1, 0, 1, a.y)]
+    return out + [c for i, g in enumerate(geometry)
+                  for c in (C("DistanceX", -1, 1, i, 1, g.StartPoint.x), C("DistanceY", -1, 1, i, 1, g.StartPoint.y))]
 
 
 def _xyz(x, y, z):
@@ -308,8 +328,10 @@ class FreeCADAdapter(Adapter):
         if kind.startswith("sketch_"):
             obj.MapMode, obj.Placement = "Deactivated", _placement(p)
             obj.deleteAllGeometry()
-            for g in _geometry(kind, p):
+            geometry = _geometry(kind, p)
+            for g in geometry:
                 obj.addGeometry(g, False)
+            obj.addConstraint(_constraints(geometry, kind, p))
             return
         base = obj.BaseFeature.Shape if obj.BaseFeature else None
         if kind != "extrude" and (base is None or base.isNull() or not base.Solids):
@@ -364,8 +386,10 @@ class FreeCADAdapter(Adapter):
         centres = hole.Profile[0]
         centres.Placement = App.Placement(V(0, 0, bb.ZMax), App.Rotation())
         centres.deleteAllGeometry()
-        for q in p["positions"]:
-            centres.addGeometry(Part.Circle(V(_mm(q["x"]), _mm(q["y"]), 0), V(0, 0, 1), r), False)
+        circles = [Part.Circle(V(_mm(q["x"]), _mm(q["y"]), 0), V(0, 0, 1), r) for q in p["positions"]]
+        for c in circles:
+            centres.addGeometry(c, False)
+        centres.addConstraint(_constraints(circles))
         hole.Diameter, hole.DrillPoint = 2 * r, "Flat"
         if p.get("through_all"):
             hole.DepthType = "ThroughAll"
@@ -435,8 +459,9 @@ class FreeCADAdapter(Adapter):
         body = d["body"]
         members = ([body.BaseFeature] if body.BaseFeature else []) + list(body.Group)
         inside = {o.Name for o in members}
-        return {"tree": [{"name": o.Label, "type": o.TypeId, "depends_on": sorted({x.Label for x in o.OutList if x.Name in inside})}
-                         for o in members]}
+        sketch = lambda o: {"constraints": o.ConstraintCount, "dof": o.DoF} if o.TypeId == "Sketcher::SketchObject" else {}  # noqa: E731 (L11 T8)
+        return {"tree": [{"name": o.Label, "type": o.TypeId, "depends_on": sorted({x.Label for x in o.OutList if x.Name in inside}),
+                          **sketch(o)} for o in members]}
 
     def inspect_geometry(self, op):
         d = self.docs.get(op["target"]["document"])
