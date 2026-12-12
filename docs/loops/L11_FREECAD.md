@@ -17,7 +17,7 @@ Deciding rule, fixed before T1 starts: T1 to T11 are ticked; `check_adapter` ret
 ## Current state (read 2026-11-23)
 
 - FreeCAD is not installed on this machine; Python here is 3.12 with build123d 0.13.0. FreeCAD's Windows build bundles Python 3.11, so its worker runs under that interpreter through `cad-AI/src/services/cad/cadWorker.ts#process.env.CAD_PYTHON ?? 'python'`.
-- The kernel adapter claims every operation (`cad-AI/worker/adapter_kernel.py#"operations": {t: "supported" for t in TYPES}}`); no adapter implements `cad-AI/worker/adapter.py#def inspect_feature_tree(self, op): raise NotImplementedError`.
+- The kernel adapter claims every operation (as read 2026-11-23, `{t: "supported" for t in TYPES}`; since L13 T4 all but delete_feature, `cad-AI/worker/adapter_kernel.py#"operations": {t: "unsupported" if t == "delete_feature" else "supported" for t in TYPES}}`); no adapter implements `cad-AI/worker/adapter.py#def inspect_feature_tree(self, op): raise NotImplementedError`.
 
 ## Tasks
 
