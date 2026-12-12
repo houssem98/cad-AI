@@ -8,7 +8,7 @@
 //   node scripts/cadbench.mjs --self-check             every reference passes; a wrong volume, a missing hole and a fake success
 //                                                       planted in each task that can have them are caught; every start and input builds
 //   node scripts/cadbench.mjs --runs 3 --out <file>     the deciding analysis of docs/loops/L14_CADBENCH.md: raw per-run results
-//                                                       as JSON lines, live model, spend capped at the loop's $15
+//                                                       as JSON lines, live model, spend capped at $3
 //
 // FREECAD_PYTHON must be set. The agent's modify_dimension needs a person's approval in the product; the runner approves it in
 // that person's place and counts each approval as an intervention. A fault at operation n kills the FreeCAD worker as that
@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 const CAD = new URL('../cad-AI/', import.meta.url);
 const BENCH = new URL('../evals/cadbench/', import.meta.url);
-const CAP_USD = 15; // L14's budget in docs/LOOP_GRAPH.md
+const CAP_USD = 3; // the human lowered it from L14's $15 budget for the T3 baseline, 2026-12-12
 const args = process.argv.slice(2);
 const selfCheck = args.includes('--self-check');
 const runs = args.includes('--runs') ? Number(args[args.indexOf('--runs') + 1]) : 0;
