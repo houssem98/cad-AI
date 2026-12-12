@@ -9,11 +9,13 @@
 //   `path:12-30`     the file exists and has at least 30 lines (weak: lines drift)
 //   `path#literal`   the file exists and contains literal (strong: the check fails when the code changes)
 // A citation followed by " (new)" names a file a task will create; it is only counted.
-// Ticked items and everything under "## Journal" are history and are not re-checked.
+// Ticked items and everything under "## Journal" are history and are not re-checked; a line the current change adds
+// (git diff against HEAD) is checked once, when it is written, history or not, and may not leave a code span open (L13 T5 C5).
 //
 // Structure: docs/LOOP_GRAPH.md lists loops (`- [ ] L0 ... ledger: `x.md` ... needs: none.`), each
 // ledger lists tasks (`- [ ] T0 ... needs: none. ... Evidence: ...`). Needs must exist, be acyclic,
 // and a ticked item may not need an unticked one. The mermaid diagram must match the needs exactly.
+import { spawnSync } from "node:child_process";
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -35,16 +37,36 @@ export function citations(text) {
     }
     if (/^## Journal\b/.test(line)) history = true;
     if (fenced || history || /^\s*- \[x\]/.test(line)) continue;
-    for (const m of line.matchAll(/`([^`\n]+)`( \(new\))?/g)) {
-      const c = m[1].match(CITE);
-      if (!c) continue;
-      out.push({
-        raw: m[1],
-        file: c[1],
-        to: c[3] ? +c[3] : c[2] ? +c[2] : 0,
-        literal: c[4],
-        planned: !!m[2],
-      });
+    out.push(...spans(line));
+  }
+  return out;
+}
+
+function spans(line) {
+  const out = [];
+  for (const m of line.matchAll(/`([^`\n]+)`( \(new\))?/g)) {
+    const c = m[1].match(CITE);
+    if (!c) continue;
+    out.push({
+      raw: m[1],
+      file: c[1],
+      to: c[3] ? +c[3] : c[2] ? +c[2] : 0,
+      literal: c[4],
+      planned: !!m[2],
+    });
+  }
+  return out;
+}
+
+/** The lines a unified diff adds, each with its file and citations; open: a code span left open at the line's end. */
+export function added(diff) {
+  const out = [];
+  let file = null;
+  for (const line of lines(diff)) {
+    if (line.startsWith("+++ ")) file = line.slice(4).replace(/^b\//, "");
+    else if (line.startsWith("+") && file) {
+      const text = line.slice(1);
+      out.push({ file, cites: spans(text), open: (text.replace(/```/g, "").match(/`/g) ?? []).length % 2 === 1 });
     }
   }
   return out;
@@ -195,6 +217,9 @@ function selfCheck() {
   assert(citations("- [x] T1 done `missing.ts`").length, 0, "ticked lines are history");
   assert(citations("## Journal\n`missing.ts`").length, 0, "journal is history");
   assert(citations("```\n`missing.ts`\n```").length, 0, "fenced blocks skipped");
+  const diff = "+++ b/l.md\n-## Journal old `gone.ts#x`\n+- entry `a.ts#const x = 43;` and `a.ts#three`\n+- quoted `a.ts#one\n";
+  assert(added(diff).map((a) => a.cites.map((c) => checkCitation(c, read))), [["literal not found in file", null], []], "an added journal line is checked");
+  assert(added(diff).map((a) => [a.file, a.open]), [["l.md", false], ["l.md", true]], "an added line leaving a code span open is found");
   assert(checkCitation(one("`a.ts#const x = 42;`"), read), null, "present literal holds");
   assert(
     checkCitation(one("`a.ts#const x = 43;`"), read),
@@ -260,7 +285,7 @@ function selfCheck() {
     "loop cannot close with open tasks",
   );
 
-  console.log("graph-lint self-check: 23 assertions passed");
+  console.log("graph-lint self-check: 25 assertions passed");
 }
 
 if (process.argv.includes("--self-check")) {
@@ -296,6 +321,16 @@ for (const f of docs)
     const e = checkCitation(c, read);
     if (e) errs.push(`${f}: \`${c.raw}\` ${e}`);
   }
+const diff = spawnSync("git", ["diff", "HEAD", "-U0", "--", "docs", "CAD_AGENT_LOOP.md"], { encoding: "utf8" }).stdout ?? "";
+const fresh = added(diff).filter((a) => a.file.endsWith(".md"));
+for (const a of fresh) {
+  if (a.open) errs.push(`${a.file}: an added line leaves a code span open; a citation sits on one line`);
+  for (const c of a.cites) {
+    const e = checkCitation(c, read);
+    const msg = `${a.file}: \`${c.raw}\` ${e}`;
+    if (e && !errs.includes(msg)) errs.push(msg);
+  }
+}
 const graph = read("docs/LOOP_GRAPH.md");
 if (graph === null) errs.push("docs/LOOP_GRAPH.md does not exist");
 else errs.push(...lintGraph(graph, read));
@@ -304,7 +339,7 @@ const total = Object.values(mix).reduce((a, b) => a + b, 0);
 console.log(
   `graph-lint: ${docs.length} docs · ${total} citations (${Object.entries(mix)
     .map(([k, v]) => `${v} ${k}`)
-    .join(", ")})`,
+    .join(", ")}) · ${fresh.reduce((n, a) => n + a.cites.length, 0)} in added lines`,
 );
 if (errs.length === 0) {
   console.log("graph-lint: clean");
