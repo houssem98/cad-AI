@@ -20,7 +20,7 @@ beforeAll(async () => {
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   port = (server.address() as AddressInfo).port;
-});
+}, 120_000); // starts the kernel; on a loaded machine its import took 12 to 16 s, over the 10 s default (L13 T0)
 afterAll(() => { server?.close(); ex?.close(); });
 
 // node:http, because fetch will not send a Host header of the caller's choosing.

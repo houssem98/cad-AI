@@ -383,6 +383,6 @@ export class Executor {
       this.halted = { code: 'storage_error', message: `the operation log could not be written: ${e}` };
       console.error('storage_error', e);
     }
-    return { operationId: row.rowId, status, record: this.store.record(row.rowId) };
+    return { operationId: row.rowId, status, record: this.store.record(row.rowId), ...(f.error ? { error: f.error } : {}) };
   }
 }

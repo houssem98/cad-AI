@@ -22,7 +22,7 @@ beforeAll(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'workflows-'));
   ex = await Executor.open({ dbPath: join(dir, 'cad.db'), dataDir: dir, workerArgs: ['--adapter', 'kernel'] });
   store = new WorkflowStore(join(dir, 'workflows'));
-});
+}, 120_000); // starts the kernel; on a loaded machine its import took 12 to 16 s, over the 10 s default (L13 T0)
 afterAll(() => ex?.close());
 
 const inspect = async (document: string) =>

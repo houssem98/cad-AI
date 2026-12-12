@@ -61,10 +61,12 @@ describe('step2cad job through the engine', { timeout: 180_000 }, () => {
     expect(ok.result.plan.map((o: any) => o.type)).toEqual(ok.result.operations);
     expect(ok.result.check).toMatchObject({ area_mm2: expect.closeTo(2800, 6), limit_mm3: 1e-3, difference_mm3: ok.result.difference_mm3 });
     expect(ok.result.check.bbox_mm.rebuilt).toEqual(ok.result.check.bbox_mm.source);
-    for (const path of [join(dir, 'nope.step'), broken]) {
+    // L13 T0: the job carries the failed operation's own code, not the engine's verification_failed fallback.
+    for (const [path, code] of [[join(dir, 'nope.step'), 'precondition_failed'], [broken, 'kernel_error']]) {
       const job = await finished(engine.submit('step2cad', { path }).id);
       expect(job.state, path).toBe('FAILED');
       expect(TYPED, `${path}: ${JSON.stringify(job.error)}`).toContain(job.error?.code);
+      expect(job.error?.code, `${path}: ${JSON.stringify(job.error)}`).toBe(code);
       expect(job.result?.step ?? null, path).toBeNull();
     }
   });

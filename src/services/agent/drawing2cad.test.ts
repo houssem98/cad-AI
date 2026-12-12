@@ -15,7 +15,7 @@ let ex: Executor, dir: string;
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'drawing2cad-'));
   ex = await Executor.open({ dbPath: join(dir, 'cad.db'), dataDir: dir, workerArgs: ['--adapter', 'kernel'] });
-});
+}, 120_000); // starts the kernel; on a loaded machine its import took 12 to 16 s, over the 10 s default (L13 T0)
 afterAll(() => ex?.close());
 
 // A scripted model, not a recording: it keeps what it was asked and builds a fixed plate, so the test grades the path, not a model.
