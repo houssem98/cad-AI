@@ -1,0 +1,582 @@
+{
+ "about": "L13 T1: 30 parameter changes on the fixed L11 bracket (cad-AI/src/services/cad/bracket.ts), registered 2026-12-12 before any adapter change in L13 and never edited after. Each case is one modify_dimension of BRACKET: parameter is <operation id>.<length name>, value_mm its new value; every other parameter keeps its BRACKET value.",
+ "oracle": "V = L*W*T + F*G*H - ox*oy*oz - 4*pi*(D/2)^2*T - 2*(R^2 - pi*R^2/4)*T, with L b1.width, W b1.height (base centred at x 40, y 25), T b2.depth, O b3.offset, F b3.width, G b3.height (flange centred at x 3, y 25, from z O), H b4.depth, D b5.diameter (4 through holes at (20,12.5) (20,37.5) (60,12.5) (60,37.5)), R b6.radius (the base vertical edges at its largest x); ox, oy the overlaps of the base and flange footprints, oz = max(0, min(T, O+H) - max(0, O)). Box: x and y the union of both footprints, z from 0 to max(T, O+H).",
+ "valid": "Each value keeps one solid: the flange meets the base (overlapping footprints, O <= T); every hole stays inside the base, clear of the flange, the other holes and the fillets (or wholly inside a fillet arc); the two fillets stay apart (R < W/2) and clear of the flange. Values sit across that range and at its edges (b1.width 70: 1 mm of flange on the base; b2.depth 50: base top flush with the flange top; b3.width 27: 0.2 mm from a hole; b5.diameter 24: 0.5 mm walls; b6.radius 24: 2 mm of face between the fillets).",
+ "tolerance": {
+  "volume_relative": 0.0001,
+  "bbox_mm": 0.001
+ },
+ "crosscheck": "Before registration every case was also built from scratch on the kernel (BRACKET with the value substituted, no modify_dimension) and measured: 30 of 30 within 1.3e-11 relative volume and 3.6e-15 mm of box.",
+ "cases": [
+  {
+   "id": "b1-width-70",
+   "parameter": "b1.width",
+   "value_mm": 70,
+   "volume_mm3": 33314.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 75,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b1-width-100",
+   "parameter": "b1.width",
+   "value_mm": 100,
+   "volume_mm3": 42314.532793,
+   "bbox_mm": {
+    "min": {
+     "x": -10,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 90,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b1-width-200",
+   "parameter": "b1.width",
+   "value_mm": 200,
+   "volume_mm3": 72314.532793,
+   "bbox_mm": {
+    "min": {
+     "x": -60,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 140,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b1-height-34",
+   "parameter": "b1.height",
+   "value_mm": 34,
+   "volume_mm3": 28634.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b1-height-60",
+   "parameter": "b1.height",
+   "value_mm": 60,
+   "volume_mm3": 41114.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": -5,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 55,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b1-height-120",
+   "parameter": "b1.height",
+   "value_mm": 120,
+   "volume_mm3": 69914.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": -35,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 85,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b2-depth-6p5",
+   "parameter": "b2.depth",
+   "value_mm": 6.5,
+   "volume_mm3": 38090.743859,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b2-depth-12",
+   "parameter": "b2.depth",
+   "value_mm": 12,
+   "volume_mm3": 57629.065586,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b2-depth-20",
+   "parameter": "b2.depth",
+   "value_mm": 20,
+   "volume_mm3": 86048.442644,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b2-depth-50",
+   "parameter": "b2.depth",
+   "value_mm": 50,
+   "volume_mm3": 192621.106609,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b2-depth-60",
+   "parameter": "b2.depth",
+   "value_mm": 60,
+   "volume_mm3": 231145.327931,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 60
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b3-offset-0",
+   "parameter": "b3.offset",
+   "value_mm": 0,
+   "volume_mm3": 34514.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 44
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b3-offset-3",
+   "parameter": "b3.offset",
+   "value_mm": 3,
+   "volume_mm3": 35414.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 47
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b3-offset-5p9",
+   "parameter": "b3.offset",
+   "value_mm": 5.9,
+   "volume_mm3": 36284.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 49.9
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b3-width-1",
+   "parameter": "b3.width",
+   "value_mm": 1,
+   "volume_mm3": 25314.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b3-width-12",
+   "parameter": "b3.width",
+   "value_mm": 12,
+   "volume_mm3": 49514.532793,
+   "bbox_mm": {
+    "min": {
+     "x": -3,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b3-width-27",
+   "parameter": "b3.width",
+   "value_mm": 27,
+   "volume_mm3": 82514.532793,
+   "bbox_mm": {
+    "min": {
+     "x": -10.5,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b3-height-1",
+   "parameter": "b3.height",
+   "value_mm": 1,
+   "volume_mm3": 23378.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b3-height-30",
+   "parameter": "b3.height",
+   "value_mm": 30,
+   "volume_mm3": 31034.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b3-height-100",
+   "parameter": "b3.height",
+   "value_mm": 100,
+   "volume_mm3": 49514.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": -25,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 75,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b4-depth-1",
+   "parameter": "b4.depth",
+   "value_mm": 1,
+   "volume_mm3": 23414.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 7
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b4-depth-20",
+   "parameter": "b4.depth",
+   "value_mm": 20,
+   "volume_mm3": 29114.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 26
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b4-depth-200",
+   "parameter": "b4.depth",
+   "value_mm": 200,
+   "volume_mm3": 83114.532793,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 206
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b5-diameter-1",
+   "parameter": "b5.diameter",
+   "value_mm": 1,
+   "volume_mm3": 37116.769893,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b5-diameter-10",
+   "parameter": "b5.diameter",
+   "value_mm": 10,
+   "volume_mm3": 35250.663857,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b5-diameter-24",
+   "parameter": "b5.diameter",
+   "value_mm": 24,
+   "volume_mm3": 26278.275238,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b6-radius-0p5",
+   "parameter": "b6.radius",
+   "value_mm": 0.5,
+   "volume_mm3": 36378.269539,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b6-radius-3",
+   "parameter": "b6.radius",
+   "value_mm": 3,
+   "volume_mm3": 36355.736346,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b6-radius-12",
+   "parameter": "b6.radius",
+   "value_mm": 12,
+   "volume_mm3": 36008.08137,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  },
+  {
+   "id": "b6-radius-24",
+   "parameter": "b6.radius",
+   "value_mm": 24,
+   "volume_mm3": 34895.585449,
+   "bbox_mm": {
+    "min": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "max": {
+     "x": 80,
+     "y": 50,
+     "z": 50
+    }
+   },
+   "solids": 1
+  }
+ ]
+}
