@@ -329,7 +329,7 @@ export class Executor {
     for (const c of p.preconditions) {
       if (c.kind === 'document_kind' && doc?.kind !== c.value) return `the document is not a ${c.value}`;
       if (c.kind === 'document_revision' && rev !== c.value) return `the document is at revision ${rev}, not ${c.value}`;
-      if (c.kind === 'feature_exists' && !this.store.hasSucceeded(row.docId, String(c.value))) return `feature ${c.value} does not exist`;
+      if (c.kind === 'feature_exists' && !this.store.succeededTypes(row.docId).has(String(c.value))) return `feature ${c.value} does not exist`;
     }
     return null;
   }
@@ -348,7 +348,8 @@ export class Executor {
   // After a worker restart every document is gone from its memory, so all of them come back from their checkpoints.
   private async reloadAll() {
     for (const d of this.store.documents()) {
-      try { await this.load(d.id, d.checkpoint); } catch { this.store.setDocState(d.id, 'unknown'); }
+      // a document that loads is known again, however an earlier load ended (L13 T5)
+      try { await this.load(d.id, d.checkpoint); this.store.setDocState(d.id, 'ok'); } catch { this.store.setDocState(d.id, 'unknown'); }
     }
   }
 

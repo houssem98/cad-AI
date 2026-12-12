@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { CadWorker } from './cadWorker';
 import { Executor, type ExecutorOptions } from './executor';
 
 const mm = (value: number) => ({ value, unit: 'mm' });
@@ -167,6 +168,30 @@ describe('executor', { timeout: 30000 }, () => {
     expect((await ex.execute(EXTRUDE, { requestId: 'r1' })).status).toBe('failed');
     expect(ex.store.document('doc-1')?.state).toBe('unknown');
     expect((await ex.inspect('doc-2')).result.features).toEqual(['p1']);
+  });
+
+  it("does not count the worker's start against a request's deadline, so a slow start cannot time out every reload (L13 T5)", async () => {
+    const worker = new CadWorker(['--slow-start', '2']);
+    try {
+      expect((await worker.request({ kind: 'health' }, 1000)).ok).toBe(true);
+    } finally {
+      worker.close();
+    }
+  });
+
+  it('brings a document marked unknown back once its checkpoint loads again (L13 T5)', async () => {
+    const { ex, dir } = await start(['--fail', 'extrude']);
+    const checkpoint = ex.store.document('doc-1')!.checkpoint as string;
+    const good = readFileSync(checkpoint);
+    writeFileSync(checkpoint, 'not a checkpoint');
+    expect((await ex.execute(EXTRUDE, { requestId: 'r1' })).status).toBe('failed');
+    expect(ex.store.document('doc-1')?.state).toBe('unknown');
+    writeFileSync(checkpoint, good);
+    ex.close();
+    const again = await Executor.open({ dbPath: join(dir, 'cad.db'), dataDir: dir });
+    opened.push(again);
+    expect(again.store.document('doc-1')?.state).toBe('ok');
+    expect((await again.execute(op('c1', 'sketch_circle', { plane: 'top', diameter: mm(5) }), { requestId: 'r2' })).status).toBe('succeeded');
   });
 
   it('runs concurrent requests one at a time, each with its record', async () => {

@@ -62,6 +62,7 @@ export function validateProposal(op: unknown, agent = false): SchemaError[] {
   if (agent && typeOf(o?.params) === 'object' && Object.hasOwn(o.params, 'offset')) errs.push({ path: '/params/offset', message: 'not offered to the agent' });
   if (agent && o?.type === 'export' && o?.params?.format === 'fcstd') errs.push({ path: '/params/format', message: 'not offered to the agent' }); // council C6
   if (agent && o?.type === 'modify_dimension' && typeOf(o.params) === 'object') check(o.params.value, defs.length, '/params/value', errs); // L13 T2
+  if (agent && o?.type === 'delete_feature') errs.push({ path: '/type', message: 'not offered to the agent' }); // L13 T5 C2
   if (o?.status !== 'pending') errs.push({ path: '/status', message: 'must be pending in a proposal' });
   for (const k of ['result', 'verification', 'error']) if (o?.[k] != null) errs.push({ path: `/${k}`, message: 'set by the executor only' });
   return errs;

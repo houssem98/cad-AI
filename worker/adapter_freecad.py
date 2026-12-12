@@ -566,18 +566,22 @@ class FreeCADAdapter(Adapter):
         tree, broken = self.inspect_feature_tree(op["target"]["document"])["tree"], set()
         while more := {n["name"] for n in tree if n["name"] not in broken and ({feature} | broken) & set(n["depends_on"])}:
             broken |= more
-        name = self._namer(d)
+        name, native = self._namer(d), _native(obj)  # the record names the object removed (council C10)
+
+        # a hole goes with the sketch of its centres, which no operation names (council C4)
+        gone = [obj] + (list(obj.Profile[0:1]) if obj.TypeId == "PartDesign::Hole" else [])
 
         def make():
-            d["body"].removeObject(obj)
-            d["doc"].removeObject(obj.Name)
+            for o in gone:
+                d["body"].removeObject(o)
+                d["doc"].removeObject(o.Name)
             d["doc"].recompute()
             if broken:
                 invalid = sorted(name(o) for o in d["doc"].Objects if "Invalid" in o.State)
                 raise PreconditionFailed("deleting %s breaks %s" % (feature, ", ".join(sorted(broken))), {"broken": sorted(broken), "invalid": invalid})
         self._change(d, op["id"], make)
         del d["objects"][feature], d["ops"][feature]
-        return outcome("succeeded", result={"id": op["id"], "deleted": feature})
+        return outcome("succeeded", result={"id": op["id"], "deleted": feature, "native": native})
 
     def tessellate(self, document):
         """A GLB of the document's solid for the viewport, meshed and written by FreeCAD: a preview, never evidence (I3).

@@ -33,6 +33,9 @@ function filletProblems(edges: any[], c: any): string[] {
   if (arcs.length !== 4) out.push(`${arcs.length} fillet arcs`);
   return out;
 }
+// L13 T5 (council C6): a change keeps FreeCAD's own objects; a replay into the same document would make objects with new names.
+const natives = (record: any): any[] => ([] as any[]).concat(record?.cadCommand?.native ?? []);
+const newObjects = (record: any, built: Set<string>): string[] => natives(record).map((n) => n.name).filter((n) => !built.has(n));
 const nativeFillet = (record: any): string[] | undefined =>
   ([] as any[]).concat(record?.cadCommand?.native ?? []).find((n) => n.type === 'PartDesign::Fillet')?.Base?.[1];
 
@@ -44,14 +47,19 @@ it('changes each registered bracket parameter on the native FreeCAD model, keeps
   process.env.CAD_PYTHON = process.env.FREECAD_PYTHON;
   expect(cases).toHaveLength(30);
   const dir = mkdtempSync(join(tmpdir(), 'cad-params-'));
-  const ex = await Executor.open({ dbPath: join(dir, 'cad.db'), dataDir: dir, workerArgs: ['--adapter', 'freecad'], deadlineMs: () => 120_000, approve: async () => 'approved' });
+  // the production deadlines (council C1)
+  const ex = await Executor.open({ dbPath: join(dir, 'cad.db'), dataDir: dir, workerArgs: ['--adapter', 'freecad'], approve: async () => 'approved' });
   try {
     let built: string[] | undefined;
+    const objects = new Set<string>();
     for (const o of BRACKET) {
       const out = await ex.execute(o, { requestId: 'params' });
       expect(out.status, o.id).toBe('succeeded');
       if (o.id === 'b6') built = nativeFillet(out.record);
+      natives(out.record).forEach((n) => objects.add(n.name));
     }
+    expect(objects.size, 'the build records name its FreeCAD objects').toBeGreaterThan(5);
+    expect(newObjects({ cadCommand: { native: [{ name: 'Pad099' }] } }, objects), 'a planted new object is caught').toEqual(['Pad099']);
     expect(built, 'the fillet record names its native edges').toHaveLength(2);
     const native = JSON.stringify(built);
     // A planted fault: the default bracket's arcs are where its own size puts them, and the check refuses them 1 mm away.
@@ -59,18 +67,21 @@ it('changes each registered bracket parameter on the native FreeCAD model, keeps
     expect(filletProblems(start, { parameter: 'b1.width', value_mm: 80 })).toEqual([]);
     expect(filletProblems(start, { parameter: 'b1.width', value_mm: 82 })).toHaveLength(4);
     const tree = JSON.stringify((await ex.view('bracket')).view!.tree);
+    expect(tree, "FreeCAD's tree is read").not.toBe('null');
     const lines: string[] = [], renumbered: string[] = [];
-    let passed = 0;
+    let passed = 0, slowest = 0;
     for (const c of cases) {
       let record: any;
       const set = async (id: string, value: number) => {
+        const t0 = Date.now();
         const out = await ex.execute(op(id, 'modify_dimension', { parameter: c.parameter, value: mm(value) }), { requestId: 'params' });
+        slowest = Math.max(slowest, Date.now() - t0);
         record = out.record;
         return out.status === 'succeeded' ? null : `${id} ${out.status}: ${JSON.stringify(out.error)}`;
       };
       const failed = await set(`m-${c.id}`, c.value_mm);
       const looked = await ex.inspect('bracket'), v = looked.verification;
-      const p = failed ? [failed] : [...caseProblems(v, c), ...filletProblems(looked.result.edges, c)];
+      const p = failed ? [failed] : [...caseProblems(v, c), ...filletProblems(looked.result.edges, c), ...newObjects(record, objects).map((n) => `FreeCAD made a new object ${n}`)];
       const edges = nativeFillet(record);
       if (!failed && JSON.stringify(edges) !== native) renumbered.push(`${c.id} ${edges?.join(',')}`);
       if (JSON.stringify((await ex.view('bracket')).view!.tree) !== tree) p.push('the feature tree changed');
@@ -79,7 +90,7 @@ it('changes each registered bracket parameter on the native FreeCAD model, keeps
       if (!p.length) passed++;
       lines.push(`${p.length ? 'FAIL' : 'PASS'} ${c.id}: ${p.length ? p.join('; ') : `volume ${v.volume_mm3.toFixed(4)} of ${c.volume_mm3.toFixed(4)}`}`);
     }
-    console.log([...lines, `parameters: ${passed} of ${cases.length}`, `fillet native edges ${JSON.parse(native).join(',')}; renumbered by ${renumbered.length}: ${renumbered.join('; ')}`].join('\n'));
+    console.log([...lines, `parameters: ${passed} of ${cases.length}`, `slowest change ${slowest} ms`, `fillet native edges ${JSON.parse(native).join(',')}; renumbered by ${renumbered.length}: ${renumbered.join('; ')}`].join('\n'));
     expect(lines.filter((l) => l.startsWith('FAIL'))).toEqual([]);
     expect(renumbered.length, 'at least one case renumbers the fillet edges in FreeCAD').toBeGreaterThan(0);
   } finally {

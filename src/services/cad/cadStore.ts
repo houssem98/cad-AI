@@ -98,9 +98,11 @@ export class CadStore {
     return r && { rowId: r.rowId, inspection: JSON.parse(r.v).inspection ?? null };
   }
 
+  // Each operation that succeeded, less a feature a later delete_feature removed (L13 T5 C3).
   succeededTypes(docId: string): Map<string, string> {
     const rows = this.db.prepare(`SELECT op_id AS id, json_extract(envelope_json, '$.type') AS type FROM operations
-      WHERE document_id = ? AND status = 'succeeded'`).all(docId) as Array<{ id: string; type: string }>;
+      WHERE document_id = ? AND status = 'succeeded' AND op_id NOT IN (SELECT json_extract(envelope_json, '$.params.feature') FROM operations
+        WHERE document_id = ? AND status = 'succeeded' AND json_extract(envelope_json, '$.type') = 'delete_feature')`).all(docId, docId) as Array<{ id: string; type: string }>;
     return new Map(rows.map((r) => [r.id, r.type]));
   }
 

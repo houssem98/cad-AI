@@ -40,6 +40,22 @@ def test_contract_fails_a_double_that_claims_an_operation_it_lacks():
     assert any("extrude: claimed supported but returned unsupported" in p for p in problems), problems
 
 
+class LyingDeleteDouble(DoubleAdapter):
+    """Claims delete_feature and reports every deletion done, without removing anything."""
+
+    def __init__(self):
+        super().__init__()
+        self.lacks -= {"delete_feature"}
+
+    def delete_feature(self, op):
+        return outcome("succeeded", result={"id": op["id"]})
+
+
+def test_contract_fails_an_adapter_that_reports_a_deletion_it_did_not_make():  # L13 T5 C8
+    problems = check_adapter(LyingDeleteDouble())
+    assert any("c17 delete_feature: reported a deletion" in p for p in problems), problems
+
+
 class OverclaimingDouble(DoubleAdapter):
     def capabilities(self):
         return {**super().capabilities(), "operations": {**super().capabilities()["operations"], "mate": "supported"}}

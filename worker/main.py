@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import sys
+import time
 
 from adapter import METHODS, PreconditionFailed, Unsupported, outcome
 from adapter_double import DoubleAdapter
@@ -83,6 +84,7 @@ def main():
     p.add_argument("--fail", action="append", default=[], help="double only: fail on this operation type")
     p.add_argument("--hang-inspect", action="append", default=[], help="double only: hang on the inspect after this type")
     p.add_argument("--artifacts", help="folder the kernel writes exported files to")
+    p.add_argument("--slow-start", type=float, default=0, help="tests: wait this long, in seconds, before serving, as a cold CAD engine import does")
     a = p.parse_args()
     # The protocol gets its own copy of stdout; file descriptor 1 then points at stderr, so text the CAD
     # engine prints from native code (a STEP parse error, for one) can never land in the protocol.
@@ -97,6 +99,7 @@ def main():
         adapter = FreeCADAdapter(artifact_dir=a.artifacts)
     else:
         adapter = DoubleAdapter(hangs=set(a.hang), fails=set(a.fail), hang_inspect=set(a.hang_inspect))
+    time.sleep(a.slow_start)
     serve(adapter, sys.stdin, protocol)
 
 

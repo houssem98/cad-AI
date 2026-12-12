@@ -18,4 +18,10 @@ describe('operation schema', () => {
     expect(validateProposal(op, true).map((e) => e.path)).toContain('/params/value/value');
     expect(validateProposal(op)).toEqual([]);
   });
+
+  it('refuses a delete_feature from the agent, whose tools do not offer it, and not from other callers (L13 T5 C2)', () => {
+    const op = { ...structuredClone(fixtures.base), type: 'delete_feature', params: { feature: 'b3' } };
+    expect(validateProposal(op, true).map((e) => e.path)).toContain('/type');
+    expect(validateProposal(op)).toEqual([]);
+  });
 });

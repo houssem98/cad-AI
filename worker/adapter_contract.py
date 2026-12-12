@@ -84,4 +84,9 @@ def check_adapter(adapter):
                 problems.append("%s: reported an export with no matching file" % label)
             if out.get("verification") is None:
                 problems.append("%s: reported an export with no re-import measurement" % label)
+        if claimed and case["type"] == "delete_feature" and out.get("status") == "succeeded":
+            # a feature that is gone cannot be deleted again (L13 T5 C8)
+            again = adapter.run({**copy.deepcopy(case), "id": case["id"] + "-again"})
+            if (again.get("error") or {}).get("code") != "precondition_failed":
+                problems.append("%s: reported a deletion, but deleting the same feature again returned %s" % (label, again.get("status")))
     return problems
