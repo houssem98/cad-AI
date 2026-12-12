@@ -9,3 +9,4 @@ reverse mec agent .md
 cad-AI/
 .kilo/
 .serena/
+*.lock.db
