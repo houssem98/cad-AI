@@ -15,7 +15,7 @@ Phases come from `docs/roadmap/MECAGENT_ROADMAP.md` (a frozen copy of the human'
 1. The active loop is the first unticked loop below whose needs are all ticked.
 2. In the active loop's ledger, take the first unticked task whose needs are all ticked and that is not marked (human).
 3. If no such task exists in the active loop, try the next unticked loop whose needs are all ticked. If none has an agent task, stop and escalate, naming the (human) tasks that block.
-4. Only the human ticks a loop line, after that loop's signoff task is ticked and `npm run gate` passes.
+4. The agent ticks a loop line only when the human's signoff line for that loop is in its Journal and `npm run gate` passes; the human never needs to tick it. (Reworded 2026-12-12 at the human's choice, to match how L11 and L12 were closed.)
 5. A loop's budget is ticks (entries in its Journal) or spend, whichever runs out first. Model API spend for evals counts too; its cap is set in L2 T1. These are defaults, not cost estimates. Edit them here.
 6. L9 waits on a licensed SolidWorks install (L9 T0, human). By rule 3 that wait never blocks L6 to L8.
 
