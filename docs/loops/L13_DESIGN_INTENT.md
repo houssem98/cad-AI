@@ -14,7 +14,7 @@ Deciding rule, fixed before T2 starts: T1 to T4 are ticked; all 30 parameter-cha
 - [x] T3 Edge stability. needs: T2. After a change that renumbers edges, the fillet still sits on the same geometric edges (checked by position, not index). Evidence: the test quoted, with the case that renumbers; gate exits 0.
 - [x] T4 Broken reference. needs: T2. Deleting a sketch a feature depends on returns a typed failure naming every feature that broke, read from the L11 T7 dependency tree, and the document is restored. Evidence: the test quoted; gate exits 0.
 - [x] T5 Independent check. needs: T3, T4. Council with the geometry, operations and records items. Evidence: the chairman's list in the Journal, each item reproduced or rejected; gate exits 0.
-- [ ] T6 (human) Signoff. needs: T5. Evidence: the signoff line in the Journal.
+- [x] T6 (human) Signoff. needs: T5. Evidence: the signoff line in the Journal.
 
 ## Journal
 
@@ -57,3 +57,8 @@ Deciding rule, fixed before T2 starts: T1 to T4 are ticked; all 30 parameter-cha
   - Disk: at 0.91 GB free, with the human's approval on 2026-12-12, cad-AI/release (rebuilt by the gate) and the loop's own test folders in TEMP were deleted; 4.25 GB free after.
   - Gate: "graph-lint: clean", "clean-room-lint: clean", "gate-guard: clean", vitest "Tests  168 passed (168)", FreeCAD "Tests  15 passed (15)" with "parameters: 30 of 30", pytest "114 passed", "holdout: 15 of 15 cases build their reference, pass every check, and catch every planted fault", "step2cad: 16 of 16 cases pass", "holdout: 12 of 12 as expected, 0 honest misses, 0 false passes", "drawing2cad self-check: 49 of 49 cases as expected", e2e "52 passed", smoke "1 passed", EXIT=0. Spend $0; tick 6 of 12.
   - Direction: still the goal; the council's high item made a slow CAD start lock every document, which no design-intent test could see, and is closed; deletion is honest about its limit (only what nothing builds on). · Next: T6 (human) Signoff.
+- 2026-12-12 · L13/T6 · passed · Human signoff in chat, verbatim (the human's answer to the signoff question): "Sign off L13". Asked after T5 was ticked, with the T5 entry named as the evidence.
+  - Deciding rule: T1 to T4 ticked; all 30 registered cases pass unmodified on the native FreeCAD bracket ("parameters: 30 of 30", the case file still hashing to bbb91039d3cf…, now checked in the main suite); the gate exits 0 (the T5 entry, and the run that ticks L13 in `docs/LOOP_GRAPH.md`); this signoff line. All hold, so L13 is closed once that gate exits 0.
+  - Closing gate, with T6 and the L13 line ticked, exited 0: "graph-lint: clean", "gate-guard: clean", "Tests  168 passed (168)", FreeCAD "Tests  15 passed (15)" with "parameters: 30 of 30", "114 passed", "step2cad: 16 of 16 cases pass", "holdout: 12 of 12 as expected, 0 honest misses, 0 false passes", "drawing2cad self-check: 49 of 49 cases as expected", e2e "52 passed", smoke "1 passed", EXIT=0. L13 is closed.
+  - Spend $0 over the loop (no model calls); ticks 7 of 12.
+  - Direction: goal unchanged; edits on the native model keep design intent, a broken reference is refused by name with the document whole, and the council's lockout is closed. · Next: L14 CADBench (needs L12, L13).
