@@ -47,6 +47,9 @@ class WorkerProxy(Adapter):
     def tree(self, document):
         return self._ask({"kind": "tree", "document": document})
 
+    def tessellate(self, document):
+        return self._ask({"kind": "tessellate", "document": document})
+
     def close(self):
         self.proc.stdin.close()
         self.proc.wait(30)
@@ -392,6 +395,37 @@ def test_the_feature_tree_is_read_from_freecads_document_with_its_dependency_edg
         assert tree["status"] == "succeeded" and tree["tree"] == BRACKET_TREE, tree
         nope = w.tree("nope")
         assert (nope["status"], nope["error"]["code"]) == ("failed", "precondition_failed"), nope
+    finally:
+        w.close()
+
+
+def glb_extents(glb):
+    """The sorted spans of a GLB's position accessors, in its own unit; glTF's axes differ from FreeCAD's, the spans do not."""
+    import base64
+    import struct
+    data = base64.b64decode(glb)
+    assert data[:4] == b"glTF", data[:4]
+    n = struct.unpack("<I", data[12:16])[0]
+    gltf = json.loads(data[20:20 + n])
+    pos = [gltf["accessors"][p["attributes"]["POSITION"]] for m in gltf["meshes"] for p in m["primitives"]]
+    assert pos and all(a["count"] > 0 for a in pos), gltf
+    return sorted(max(a["max"][i] for a in pos) - min(a["min"][i] for a in pos) for i in range(3))
+
+
+def test_the_viewport_preview_is_freecads_mesh_of_the_solid_and_a_document_without_one_has_none():
+    """L12 T7: the human's bracket built in FreeCAD showed "this adapter has no preview mesh" in the viewport."""
+    w = WorkerProxy(freecad_python())
+    try:
+        inspected(w, "bracket", BRACKET)
+        r = w.tessellate("bracket")
+        assert r["status"] == "succeeded" and r["bytes"] > 0, {k: v for k, v in r.items() if k != "glb"}
+        spans = glb_extents(r["glb"])
+        spans = [s * (1000 if spans[-1] < 1 else 1) for s in spans]  # glTF's unit is the metre
+        assert all(abs(s - g) <= 1e-3 for s, g in zip(spans, [50, 50, 80])), spans
+        assert w.run(op("empty", 0, "new_part", {"name": "empty"}))["status"] == "succeeded"
+        for doc in ("empty", "nope"):
+            r = w.tessellate(doc)
+            assert (r["status"], r["error"]["code"]) == ("failed", "precondition_failed"), r
     finally:
         w.close()
 

@@ -4,15 +4,18 @@ A document is a FreeCAD document holding one PartDesign Body. Each operation run
 aborted when FreeCAD marks any object invalid, so a failed operation leaves the document as it was; FreeCAD keeps the
 last good shape of an invalid feature without raising (L11 T1), so the body's shape alone proves nothing.
 """
+import base64
 import hashlib
 import json
 import math
 import os
 import re
+import tempfile
 import uuid
 from pathlib import Path
 
 import FreeCAD as App
+import Import
 import Materials
 import Part
 import Sketcher
@@ -547,6 +550,26 @@ class FreeCADAdapter(Adapter):
         sketch = lambda o: {"constraints": o.ConstraintCount, "dof": o.DoF} if o.TypeId == "Sketcher::SketchObject" else {}  # noqa: E731 (L11 T8)
         return {"tree": [{"name": name(o), "type": o.TypeId, "depends_on": sorted({name(x) for x in o.OutList if x.Name in inside}),
                           **sketch(o)} for o in members]}
+
+    def tessellate(self, document):
+        """A GLB of the document's solid for the viewport, meshed and written by FreeCAD: a preview, never evidence (I3).
+        A copy is meshed and written from a scratch document, so the part's own document and undo history stay as they were."""
+        d = self.docs.get(document)
+        shape = d["body"].Shape.copy() if d else None
+        if shape is None or shape.isNull() or not shape.Solids:
+            raise PreconditionFailed("the document has no solid to preview")
+        shape.tessellate(0.1)  # FreeCAD's glTF writer writes only a mesh the shape already holds (L12 T7)
+        scratch = App.newDocument()
+        try:
+            part = scratch.addObject("Part::Feature", "Preview")
+            part.Shape = shape
+            with tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "preview.glb")
+                Import.export([part], path)
+                data = Path(path).read_bytes()
+        finally:
+            App.closeDocument(scratch.Name)
+        return {"glb": base64.b64encode(data).decode("ascii"), "bytes": len(data)}
 
     def inspect_geometry(self, op):
         d = self.docs.get(op["target"]["document"])
