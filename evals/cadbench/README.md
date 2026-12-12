@@ -14,7 +14,7 @@ Every dimension is in the request, and nothing is left for the model to guess. E
 - `input` (optional): `{"drawing_of": [operations], "relabel": [{"from": "100", "to": "110"}]}`. The runner builds the operations in a scratch document, writes that part's DXF drawing with the kernel's drawing writer, and replaces each dimension text `from` with `to`. The file goes to the agent with the request.
 - `fault` (optional): `{"kind": "worker_crash" | "interrupt", "at": n}`. When the agent's nth operation starts, the runner kills the kernel worker (`worker_crash`) or stops the job (`interrupt`), then restarts it and lets the job continue.
 - `expect`: what the agent must produce, which decides the shape of `checks`.
-- `keeps_start` (optional, edit tasks): every `start` operation id not listed in `start_fails` is still in the final feature tree, so the part was edited, not rebuilt.
+- `keeps_start` (optional, edit tasks): every `start` operation id, except `new_part` (it makes the document, not a feature) and those listed in `start_fails`, is still in the final feature tree, so the part was edited, not rebuilt.
 - `reference` (optional): operations that build the expected part, or `{name: operations}` for `parts`. The runner takes placement-free feature descriptors from it (hole diameters, depths and edge distances, hole spacing, fillet radii, bevel widths) and compares them within 0.05 mm, as `scripts/eval-text2cad.mjs` does.
 
 ## Checks by `expect`
