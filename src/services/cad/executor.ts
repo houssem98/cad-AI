@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CadStore, type Artifact, type Doc, type OpRow } from './cadStore';
 import { CadWorker, WorkerError } from './cadWorker';
-import { validateProposal } from './operationSchema';
+import { validateParameter, validateProposal } from './operationSchema';
 import { log } from '../log';
 import type { DocumentView } from '../../types/cad';
 
@@ -222,6 +222,11 @@ export class Executor {
     try {
       this.store.insertOperation(row, ctx.requestId, proposal);
       schema = validateProposal(proposal, ctx.agent);
+      if (!schema.length && type === 'modify_dimension') {
+        const [feature, ...name] = String(proposal.params.parameter).split('.');
+        const target = this.store.succeededTypes(row.docId).get(feature);
+        if (target) schema = validateParameter(target, name.join('.'), proposal.params.value);
+      }
       if (schema.length) return this.finish(row, 'failed', { ...base, validation: { schema }, error: { code: 'validation_failed', message: 'refused by the operation schema', details: { errors: schema } } });
       if (level === 'deny') return this.finish(row, 'failed', { ...base, validation: { schema }, error: { code: 'permission_denied', message: `${type} is not permitted` } });
       const pre = this.preconditions(proposal, row, rev);

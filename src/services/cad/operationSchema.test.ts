@@ -12,4 +12,10 @@ describe('operation schema', () => {
       else expect(errs.map((e) => e.path)).toContain(c.refusedAt);
     });
   }
+
+  it('refuses a modify_dimension value at or below 0 from the agent, whose tool offers lengths only, and not from other callers (L13 T2)', () => {
+    const op = { ...structuredClone(fixtures.base), type: 'modify_dimension', params: { parameter: 'b3.offset', value: { value: 0, unit: 'mm' } } };
+    expect(validateProposal(op, true).map((e) => e.path)).toContain('/params/value/value');
+    expect(validateProposal(op)).toEqual([]);
+  });
 });

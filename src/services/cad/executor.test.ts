@@ -235,6 +235,17 @@ describe('executor', { timeout: 30000 }, () => {
     expect(out.record.errorDetails.code).toBe('approval_denied');
   });
 
+  it("checks a modify_dimension value by the changed field's own rule: a width stays above 0, a sketch offset may be 0 (L13 T2)", async () => {
+    const { ex } = await start([], 5000, undefined, async () => 'approved');
+    expect((await ex.execute(op('s2', 'sketch_rectangle', { plane: 'top', offset: mm(6), width: mm(5), height: mm(5) }), { requestId: 'r1' })).status).toBe('succeeded');
+    const width = await ex.execute(op('m0', 'modify_dimension', { parameter: 's1.width', value: mm(0) }), { requestId: 'r1' });
+    expect(width.record.errorDetails.code).toBe('validation_failed');
+    expect(width.record.validationResult.schema).toEqual([{ path: '/params/value/value', message: 'must be greater than 0' }]);
+    const offset = await ex.execute(op('m1', 'modify_dimension', { parameter: 's2.offset', value: mm(0) }), { requestId: 'r1' });
+    expect(offset.record.validationResult.schema).toEqual([]);
+    expect(offset.record.errorDetails?.code).not.toBe('validation_failed');
+  });
+
   it('returns the committed record when the operation log cannot be written, then refuses further operations (council X6)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cad-exec-'));
     mkdirSync(join(dir, 'operations.log')); // a folder where the log file should be
