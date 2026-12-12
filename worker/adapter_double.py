@@ -17,7 +17,7 @@ class DoubleAdapter(Adapter):
     """
 
     def __init__(self, lacks=(), hangs=(), fails=(), hang_inspect=()):
-        self.lacks = set(lacks) | {"export", "import"}
+        self.lacks = set(lacks) | {"export", "import", "delete_feature"}
         self.hangs, self.fails, self.hang_inspect = set(hangs), set(fails), set(hang_inspect)
         self.docs, self.last = {}, {}
 

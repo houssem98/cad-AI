@@ -36,6 +36,7 @@ CASES = [
     _op(14, "export", {"format": "brep"}),
     {**_op(15, "import", {"artifact": "c13"}), "target": {"document": "doc-contract-copy"}},
     _op(16, "export", {"format": "fcstd"}),  # every export format the schema defines has a case (council C12)
+    _op(17, "delete_feature", {"feature": "c07"}),  # a sketch nothing builds on (L13 T4)
 ]
 
 

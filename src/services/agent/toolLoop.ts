@@ -12,7 +12,8 @@ const inline = (n: any): any =>
 
 // The agent's tools are the schema as L5 signed it off: a sketch offset (added for STEP-to-CAD, L6 T3) is not offered, which
 // also keeps every recorded request byte for byte the same (human decision, L6 T3); nor, by the same rule, is the native
-// FreeCAD export format (added for L11 T6), nor a modify_dimension value that is not a length (widened for L13 T2).
+// FreeCAD export format (added for L11 T6), nor a modify_dimension value that is not a length (widened for L13 T2), nor
+// delete_feature (added for L13 T4).
 const AGENT_PARAMS = (params: any) => {
   const { offset, ...properties } = params.properties;
   const fcstd = properties.format?.enum.includes('fcstd');
@@ -23,7 +24,7 @@ const AGENT_PARAMS = (params: any) => {
 };
 
 // One tool per operation type, its parameters the schema's own params for that type.
-export const TOOLS = schema.properties.type.enum.map((name) => ({
+export const TOOLS = schema.properties.type.enum.filter((name) => name !== 'delete_feature').map((name) => ({
   type: 'function',
   function: { name, parameters: { type: 'object', additionalProperties: false, required: ['id', 'params'],
     properties: { id: { type: 'string', description: 'a new id for this operation' }, params: AGENT_PARAMS(inline(defs.params[name])) } } },

@@ -138,7 +138,7 @@ class KernelAdapter(Adapter):
 
     def capabilities(self):
         return {"adapter": "kernel", "version": "1", "cad_version": "build123d %s" % version("build123d"), "documents": ["part"], "exports": sorted(WRITERS),
-                "operations": {t: "supported" for t in TYPES}}
+                "operations": {t: "unsupported" if t == "delete_feature" else "supported" for t in TYPES}}  # deletes in FreeCAD only (L13 T4)
 
     def health(self):
         return {"ok": True}

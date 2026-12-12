@@ -543,13 +543,41 @@ class FreeCADAdapter(Adapter):
         body = d["body"]
         members = ([body.BaseFeature] if body.BaseFeature else []) + list(body.Group)
         inside = {o.Name for o in members}
-        # each node is named by the operation that made it, since FreeCAD renames a label it already uses (council C10)
-        ids = {o.Name: k for k, o in d["objects"].items() if o.Name != body.Name}
-        ids.update({o.Profile[0].Name: k + " centres" for k, o in d["objects"].items() if o.TypeId == "PartDesign::Hole"})
-        name = lambda o: ids.get(o.Name, o.Label)  # noqa: E731
+        name = self._namer(d)
         sketch = lambda o: {"constraints": o.ConstraintCount, "dof": o.DoF} if o.TypeId == "Sketcher::SketchObject" else {}  # noqa: E731 (L11 T8)
         return {"tree": [{"name": name(o), "type": o.TypeId, "depends_on": sorted({name(x) for x in o.OutList if x.Name in inside}),
                           **sketch(o)} for o in members]}
+
+    @staticmethod
+    def _namer(d):
+        """Each object named by the operation that made it, since FreeCAD renames a label it already uses (council C10)."""
+        ids = {o.Name: k for k, o in d["objects"].items() if o.Name != d["body"].Name}
+        ids.update({o.Profile[0].Name: k + " centres" for k, o in d["objects"].items() if o.TypeId == "PartDesign::Hole"})
+        return lambda o: ids.get(o.Name, o.Label)
+
+    def delete_feature(self, op):
+        """A feature nothing builds on is removed. One that others build on is removed only to see what breaks: every node the
+        feature tree (L11 T7) reaches from it is named, with those FreeCAD itself marks invalid, and the transaction is undone,
+        so the document is as it was (L13 T4)."""
+        d, feature = self._doc(op), op["params"]["feature"]
+        obj = d["objects"].get(feature)
+        if obj is None or obj is d["body"]:
+            raise PreconditionFailed("no feature %s to delete" % feature)
+        tree, broken = self.inspect_feature_tree(op["target"]["document"])["tree"], set()
+        while more := {n["name"] for n in tree if n["name"] not in broken and ({feature} | broken) & set(n["depends_on"])}:
+            broken |= more
+        name = self._namer(d)
+
+        def make():
+            d["body"].removeObject(obj)
+            d["doc"].removeObject(obj.Name)
+            d["doc"].recompute()
+            if broken:
+                invalid = sorted(name(o) for o in d["doc"].Objects if "Invalid" in o.State)
+                raise PreconditionFailed("deleting %s breaks %s" % (feature, ", ".join(sorted(broken))), {"broken": sorted(broken), "invalid": invalid})
+        self._change(d, op["id"], make)
+        del d["objects"][feature], d["ops"][feature]
+        return outcome("succeeded", result={"id": op["id"], "deleted": feature})
 
     def tessellate(self, document):
         """A GLB of the document's solid for the viewport, meshed and written by FreeCAD: a preview, never evidence (I3).

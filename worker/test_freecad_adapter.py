@@ -64,7 +64,8 @@ def freecad_python():
 CLAIMED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "inspect",  # since L11 T2
            "cut", "hole",  # since L11 T3
            "fillet", "chamfer", "modify_dimension",  # since L11 T4
-           "assign_material", "export", "import"}  # since L11 T5: every operation the schema defines
+           "assign_material", "export", "import",  # since L11 T5
+           "delete_feature"}  # since L13 T4: every operation the schema defines
 
 
 def test_the_freecad_worker_reports_its_version_and_meets_the_contract_claiming_only_what_it_builds(tmp_path):

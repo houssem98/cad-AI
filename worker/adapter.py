@@ -13,11 +13,16 @@ METHODS = {
     "inspect": "inspect_geometry",
     "export": "export_document",
     "import": "import_document",
+    "delete_feature": "delete_feature",
 }
 
 
 class PreconditionFailed(Exception):
     """An identifier, document or prior feature the operation needs does not exist."""
+
+    def __init__(self, message, details=None):
+        super().__init__(message)
+        self.details = details  # the typed error's details, such as the features a deletion would break (L13 T4)
 
 
 class VerificationFailed(Exception):
@@ -51,7 +56,7 @@ class Adapter:
         except NotImplementedError:
             return unsupported(kind)
         except PreconditionFailed as e:
-            return outcome("failed", error={"code": "precondition_failed", "message": str(e)})
+            return outcome("failed", error={"code": "precondition_failed", "message": str(e), **({"details": e.details} if e.details else {})})
         except VerificationFailed as e:
             return outcome("failed", error={"code": "verification_failed", "message": str(e)})
         except Exception as e:
@@ -74,6 +79,7 @@ class Adapter:
     def create_drawing(self, op): raise NotImplementedError
     def export_document(self, op): raise NotImplementedError
     def import_document(self, op): raise NotImplementedError
+    def delete_feature(self, op): raise NotImplementedError
     def validate_geometry(self, op): raise NotImplementedError
     def tessellate(self, document): raise NotImplementedError
     def rebuild_plan(self, document): raise NotImplementedError

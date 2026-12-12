@@ -9,7 +9,7 @@ import type { DocumentView } from '../../types/cad';
 
 // docs/cad-agent/architecture/EXECUTION_AND_VERIFICATION.md is the lifecycle this file implements.
 const MM: Record<string, number> = { mm: 1, cm: 10, m: 1000, in: 25.4 };
-const CONSEQUENTIAL = new Set(['modify_dimension']);
+const CONSEQUENTIAL = new Set(['modify_dimension', 'delete_feature']);
 const CREATES = new Set(['new_part', 'import']);
 // Once a document holds a solid, every operation must leave it exactly one valid solid (I3).
 const SOLID = ['extrude', 'cut', 'hole', 'fillet', 'chamfer', 'import'];

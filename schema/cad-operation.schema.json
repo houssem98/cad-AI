@@ -8,7 +8,7 @@
   "properties": {
     "id": { "type": "string", "minLength": 1 },
     "target": { "$ref": "#/$defs/target" },
-    "type": { "enum": ["new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "cut", "hole", "fillet", "chamfer", "modify_dimension", "assign_material", "inspect", "export", "import"] },
+    "type": { "enum": ["new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "cut", "hole", "fillet", "chamfer", "modify_dimension", "assign_material", "inspect", "export", "import", "delete_feature"] },
     "params": { "type": "object" },
     "preconditions": { "type": "array", "items": { "$ref": "#/$defs/precondition" } },
     "status": { "enum": ["pending", "validated", "awaiting_approval", "running", "inspecting", "succeeded", "failed", "cancelled", "unsupported"] },
@@ -77,7 +77,8 @@
       "assign_material": { "type": "object", "additionalProperties": false, "required": ["material"], "properties": { "material": { "type": "string", "minLength": 1 } } },
       "inspect": { "type": "object", "additionalProperties": false, "properties": {} },
       "export": { "type": "object", "additionalProperties": false, "required": ["format"], "properties": { "format": { "enum": ["step", "brep", "fcstd"] } } },
-      "import": { "type": "object", "additionalProperties": false, "required": ["artifact"], "properties": { "artifact": { "type": "string", "minLength": 1 } } }
+      "import": { "type": "object", "additionalProperties": false, "required": ["artifact"], "properties": { "artifact": { "type": "string", "minLength": 1 } } },
+      "delete_feature": { "type": "object", "additionalProperties": false, "required": ["feature"], "properties": { "feature": { "type": "string", "minLength": 1 } } }
     }
   }
 }
