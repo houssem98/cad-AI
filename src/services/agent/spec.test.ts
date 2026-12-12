@@ -31,6 +31,17 @@ describe('spec extraction on recorded responses', () => {
       await expect(extractSpec(request, never), request).rejects.toThrow('the model was called');
   });
 
+  // L12 T7: the human's bracket request was asked for units; an alloy grade is no dimension, and "20 and 60 mm" states its unit
+  // as "20 x 60 mm" does. A number a material word does not name, or a list with no unit, still asks.
+  it('reads an alloy grade and an "a and b unit" list as stated, and still asks for a bare number (L12 T7)', async () => {
+    const never: typeof complete = async () => { throw new Error('the model was called'); };
+    for (const request of ['Plate 100 by 60 and 5.', 'Aluminium 100 by 60 by 5.', 'Steel plate 100 by 60 by 5 mm with holes at 20 and 60.'])
+      expect((await extractSpec(request, never)).kind, request).toBe('asks');
+    for (const request of ["L-bracket in aluminium 6061: base plate 80 mm by 50 mm by 6 mm; an upright wall 6 mm thick and 50 mm wide rising 44 mm above the base at one 50 mm end; four 6.6 mm through holes in the base at 20 and 60 mm along its length and 12.5 and 37.5 mm across; 5 mm fillets on the base's two outer vertical corners.",
+      'Plate 100 mm by 60 mm by 5 mm in 6061-T6 aluminum.', 'A 50 mm cube of AISI 304 stainless steel.'])
+      await expect(extractSpec(request, never), request).rejects.toThrow('the model was called');
+  });
+
   it('names the drafting conventions it relied on (council C8)', async () => {
     const r = await extractSpec('Disk 60 mm in diameter and 5 mm thick with four 5 mm holes on a 40 mm bolt circle.', complete);
     expect(r.kind, JSON.stringify(r)).toBe('spec');

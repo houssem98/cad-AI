@@ -24,8 +24,12 @@ If stated dimensions contradict each other, put the conflict in "missing".`;
 // "a x b x c unit" chain, unless it is a thread size (M6) or a count ("4 holes"); "in" before "each", "from" and the like is a word.
 const UNIT = String.raw`(?:mm|cm|m|inch(?:es)?|in(?!\s+(?:each|every|the|a|an|from|to|of|at)\b)|millimet(?:er|re)s?|centimet(?:er|re)s?|met(?:er|re)s?|")(?![a-z])`;
 const NUM = String.raw`\d+(?:\.\d+)?(?:\/\d+)?`;
-const WITH_UNIT = new RegExp(String.raw`(?:${NUM}\s*(?:x|×|by)\s*)*${NUM}\s*${UNIT}`, 'gi');
-const unitless = (request: string) => /\d/.test(request.replace(/\bM\d+(?:\.\d+)?\b/g, ' ').replace(WITH_UNIT, ' ').replace(/\b\d+\s+[a-z]+s\b/gi, ' '));
+const WITH_UNIT = new RegExp(String.raw`(?:${NUM}\s*(?:x|×|by|and)\s*)*${NUM}\s*${UNIT}`, 'gi');
+// An alloy or steel grade named with its material (aluminium 6061, 6061-T6 aluminum, AISI 304) is no dimension (L12 T7); a grade
+// has three digits or more, so a short bare number after a material word still asks.
+const MATERIAL = String.raw`(?:alumin(?:i)?um|steel|stainless|brass|bronze|copper|titanium|alloy|aisi|sae)`;
+const GRADE = new RegExp(String.raw`\b${MATERIAL}\s+\d{3,}[a-z0-9-]*|\b\d{3,}(?:-[a-z0-9]+)?\s+${MATERIAL}\b`, 'gi');
+const unitless = (request: string) => /\d/.test(request.replace(/\bM\d+(?:\.\d+)?\b/g, ' ').replace(WITH_UNIT, ' ').replace(GRADE, ' ').replace(/\b\d+\s+[a-z]+s\b/gi, ' '));
 
 export async function extractSpec(request: string, complete: Complete): Promise<SpecResult> {
   if (unitless(request)) return { kind: 'asks', missing: ['unit'], question: 'What unit is each dimension in: mm, cm, m or in?' };
