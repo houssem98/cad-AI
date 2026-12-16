@@ -66,6 +66,9 @@ test('the installer installs an app that builds a part over its own local server
     expect(await win.evaluate(async () => (await fetch('/api/jobs')).status)).toBe(200);
     await app.close();
     app = undefined;
+    // close() waits for the main process only; a relaunch while its helpers or server still run can quit with no window, the
+    // likely cause of "Target page, context or browser has been closed" and "session closed" under load (L16 T5, L17 T1).
+    expect(await stops(), 'the first launch is still running').toBe(true);
 
     // Another program on the port: the window says so instead of showing it, and the app stays open (council X16).
     blocker = createServer((_q, r) => r.end('<title>someone else</title>')).listen(Number(PORT), '127.0.0.1');
