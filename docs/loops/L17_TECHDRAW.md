@@ -19,3 +19,4 @@ Deciding rule, fixed before T2 starts: T1 to T3 are ticked; `scripts/cadbench.mj
 - [ ] T5 (human) Signoff. needs: T4. Evidence: the signoff line in the Journal.
 
 ## Journal
+- 2026-12-16 · L17/T1 · started T1
