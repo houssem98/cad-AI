@@ -156,7 +156,9 @@ def _read(path):
     shape.read(path)
     if shape.isNull() or not shape.Solids:
         raise ValueError("%s holds no solid" % Path(path).name)
-    return shape
+    # A BREP keeps its shape's location outside the geometry, and a Body drops a base feature's placement; in a compound the
+    # location stays with the shape (L15 T4 C19).
+    return shape if shape.Placement.isIdentity() else Part.Compound([shape])
 
 
 def _save(doc, path):
@@ -180,7 +182,10 @@ def _reopened(path):
     doc = App.openDocument(path)
     try:
         _rebuild(doc)
-        return next(o for o in doc.Objects if o.TypeId == "PartDesign::Body").Shape.copy()
+        body = next((o for o in doc.Objects if o.TypeId == "PartDesign::Body"), None)
+        if body is None:  # an assembly: its components where they are placed (L15 T4 C9)
+            return Part.makeCompound([o.Shape.copy() for o in doc.Objects if o.TypeId == "Part::Feature" and o.Name.startswith("Component")])
+        return body.Shape.copy()
     finally:
         App.closeDocument(doc.Name)
 
@@ -616,6 +621,9 @@ class FreeCADAdapter(Adapter):
         if d is None:
             raise PreconditionFailed("document %s does not exist" % document)
         body = d["body"]
+        if body is None:  # an assembly: its components, in the order they were added (L15 T4 C15)
+            return {"tree": [{"name": o["params"]["name"], "type": d["objects"][k].TypeId, "depends_on": []}
+                             for k, o in d["ops"].items() if o["type"] == "add_component"]}
         members = ([body.BaseFeature] if body.BaseFeature else []) + list(body.Group)
         inside = {o.Name for o in members}
         name = self._namer(d)
@@ -685,6 +693,8 @@ class FreeCADAdapter(Adapter):
         last = next((k for k in reversed(d["ops"]) if d["ops"][k]["type"] in NAMED), None) if d else None
         result = {"features": list(d["objects"]) if d else [], "material": d["material"] if d else None, "area_mm2": shape.Area if shape else 0,
                   "cylindrical_faces": sum(f.Surface.TypeId == "Part::GeomCylinder" for f in shape.Faces) if shape else 0,
-                  "edges": _edge_list(shape, last) if shape else [],
+                  "edges": _edge_list(shape, last) if shape and d["body"] is not None else [],
                   **(_measure(shape) if shape else {"holes": 0, "hole_list": [], "rounds": [], "bevels": []})}
+        if d and d["body"] is None:  # each component where it is placed; no operation takes an assembly's edges (L15 T4 C2, C16)
+            result["components"] = [{"name": n, "bbox_mm": _verification(sh)["bbox_mm"], "volume_mm3": sh.Volume} for n, sh in self._components(d)]
         return outcome("succeeded", result=result, verification=_verification(shape))

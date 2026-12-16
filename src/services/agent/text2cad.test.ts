@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Executor } from '../cad/executor';
 import { modelClient, type Complete } from '../model/modelClient';
+import { ASSEMBLY_SPEC_PROMPT, extractAssemblySpec } from './spec';
 import { text2cad } from './text2cad';
 
 // Responses were recorded once from the live model (MODEL_RECORD=1 with DEEPSEEK_API_KEY set); the gate only replays them.
@@ -119,11 +120,17 @@ describe('the agent builds an assembly request', { timeout: 180000 }, () => {
     call('new_part', 'pin', 'p1', { name: 'pin' }), call('sketch_circle', 'pin', 'p2', { plane: 'top', diameter: mm(10) }), call('extrude', 'pin', 'p3', { sketch: 'p2', depth: mm(30) }),
     call('new_assembly', 'assembly', 'a1', { name: 'block and pin' }), call('add_component', 'assembly', 'a2', { name: 'block', part: 'block', position: at(0) }),
     call('add_component', 'assembly', 'a3', { name: 'pin', part: 'pin', position: at(10) })];
-  const script = (turns: string[][], seen: any[]): Complete => {
+  // the spec a model reads from BLOCK_PIN (L15 T4 C1)
+  const SPEC = JSON.stringify({ missing: [], parts: [{ name: 'block', envelope: { values: [50, 50, 20], unit: 'mm' }, z: { from: 0, to: 20, unit: 'mm' } },
+    { name: 'pin', envelope: { values: [10, 10, 30], unit: 'mm' }, z: { from: 10, to: 40, unit: 'mm' } }] });
+  const script = (turns: string[][], seen: any[], spec: string | string[] = SPEC): Complete => {
+    const specs = [spec].flat();
     let n = 0;
     return async (r) => {
       seen.push(r);
-      const usage = { prompt_tokens: 0, completion_tokens: 0 }, t = turns[n++];
+      const usage = { prompt_tokens: 0, completion_tokens: 0 };
+      if (r.json) return { text: specs.length > 1 ? specs.shift()! : specs[0], toolCalls: [], usage };
+      const t = turns[n++];
       return t ? { text: '', toolCalls: [{ id: `t${n}`, name: t[0], arguments: t[1] }], usage } : { text: 'Done.', toolCalls: [], usage };
     };
   };
@@ -133,9 +140,10 @@ describe('the agent builds an assembly request', { timeout: 180000 }, () => {
     const seen: any[] = [];
     const out = await text2cad(BLOCK_PIN, { executor: ex, document: 'job', requestId: 'r1', complete: script([...parts, call('check_interference', 'assembly', 'a4', {})], seen) });
     expect(out.kind, JSON.stringify(out)).toBe('assembly');
-    expect(seen.some((r) => r.json)).toBe(false); // no part spec is asked for
-    expect(seen[0].tools.map((t: any) => t.function.name)).toEqual(expect.arrayContaining(['new_assembly', 'add_component', 'check_interference']));
-    expect(seen[0].tools.every((t: any) => t.function.parameters.required.includes('document'))).toBe(true);
+    expect(seen.filter((r) => r.json).map((r) => r.messages[0].content)).toEqual([ASSEMBLY_SPEC_PROMPT]); // the assembly's spec, not a part's (L15 T4 C1)
+    const first = seen.find((r) => r.tools);
+    expect(first.tools.map((t: any) => t.function.name)).toEqual(expect.arrayContaining(['new_assembly', 'add_component', 'check_interference']));
+    expect(first.tools.every((t: any) => t.function.parameters.required.includes('document'))).toBe(true);
     if (out.kind === 'assembly') expect(out.report.text).toMatch(/the kernel measures an assembly of 2 valid solids\. the kernel measures 785\.398 mm3 of interference\./);
     expect(['job-block', 'job-pin', 'job'].map((d) => ex.store.document(d)?.kind)).toEqual(['part', 'part', 'assembly']);
   });
@@ -144,8 +152,52 @@ describe('the agent builds an assembly request', { timeout: 180000 }, () => {
     ex = await open(['--adapter', 'kernel']);
     const out = await text2cad(BLOCK_PIN, { executor: ex, document: 'job', requestId: 'r1', complete: script(parts, []) });
     expect(out.kind, JSON.stringify(out)).toBe('failed');
-    if (out.kind === 'failed') expect(out.message).toMatch(/no check_interference has run since the last component/);
+    if (out.kind === 'failed') expect(out.message).toMatch(/no check_interference has run on the assembly since its last component/);
     const never: Complete = async () => { throw new Error('the model was called'); };
     expect((await text2cad('Make an assembly of a 20 mm rod 100 long and a ring.', { executor: ex, document: 'other', requestId: 'r2', complete: never })).kind).toBe('asks');
+  });
+
+  // L15 T4 council: C2 the size and height the request states, C3 only the request's own assembly, C7 the words that route.
+  it('fails an assembly built in inches for a request in millimetres (C2)', async () => {
+    ex = await open(['--adapter', 'kernel']);
+    const inch = parts.map(([name, args]) => [name, args.replace(/"unit":"mm"/g, '"unit":"in"')]);
+    const out = await text2cad(BLOCK_PIN, { executor: ex, document: 'job', requestId: 'r1', complete: script([...inch, call('check_interference', 'assembly', 'a4', {})], []) });
+    expect(out.kind, JSON.stringify(out)).toBe('failed');
+    if (out.kind === 'failed') expect(out.message).toMatch(/block measures 508 × 1270 × 1270 mm, but the request's size is 20 × 50 × 50 mm/);
+  });
+
+  it('takes the interference of the request\'s own assembly only, not of a spare one (C3)', async () => {
+    ex = await open(['--adapter', 'kernel']);
+    const spare = [call('new_assembly', 'spare', 's1', { name: 'spare' }), call('add_component', 'spare', 's2', { name: 'block', part: 'block', position: at(0) }),
+      call('add_component', 'spare', 's3', { name: 'pin', part: 'pin', position: at(100) }), call('check_interference', 'spare', 's4', {})];
+    const out = await text2cad(BLOCK_PIN, { executor: ex, document: 'job', requestId: 'r1', complete: script([...parts, ...spare], []) });
+    expect(out.kind, JSON.stringify(out)).toBe('failed');
+    if (out.kind === 'failed') expect(out.message).toMatch(/no check_interference has run on the assembly since its last component/);
+  });
+
+  it('routes a request to assemble parts to the assembly tools, and builds a part that only mentions an assembly as a part (C7)', async () => {
+    ex = await open(['--adapter', 'kernel']);
+    const seen: any[] = [];
+    await text2cad('Assemble a 10 mm cube and a 20 mm cube.', { executor: ex, document: 'a', requestId: 'r1', complete: script([], seen,
+      JSON.stringify({ missing: [], parts: [{ name: 'small', envelope: null, z: null }, { name: 'big', envelope: null, z: null }] })) });
+    expect(seen[1].tools.map((t: any) => t.function.name)).toContain('add_component');
+    const one: any[] = [];
+    await text2cad('A mounting plate 40 mm by 20 mm by 5 mm for the motor assembly.', { executor: ex, document: 'b', requestId: 'r2', complete: script([], one,
+      [JSON.stringify({ missing: [], parts: [{ name: 'mounting plate', envelope: { values: [40, 20, 5], unit: 'mm' }, z: null }] }), plateSpec([])]) });
+    expect(one.filter((r) => r.json).map((r) => r.messages[0].content)).toEqual([ASSEMBLY_SPEC_PROMPT, expect.stringContaining('request for one mechanical part')]);
+    expect(one.at(-1).tools.map((t: any) => t.function.name)).not.toContain('add_component');
+  });
+});
+
+// L15 T4 C1, on responses recorded once from the live model: a missing or contradictory dimension in an assembly request is asked for.
+describe('the assembly spec on recorded responses', () => {
+  it('asks for the sizes an assembly request leaves out, and for both sides of a contradiction, and lists one part as one', async () => {
+    const missing = await extractAssemblySpec('Make an assembly of a block and a pin through it.', complete);
+    expect(missing.kind, JSON.stringify(missing)).toBe('asks');
+    const contra = await extractAssemblySpec('Make an assembly of two parts named block and pin. The block is 50 mm by 50 mm by 20 mm. The pin is a 10 mm diameter cylinder 30 mm long, and the pin is 12 mm in diameter.', complete);
+    expect(contra.kind, JSON.stringify(contra)).toBe('asks');
+    if (contra.kind === 'asks') expect(contra.question).toMatch(/10[\s\S]*12|12[\s\S]*10/);
+    const one = await extractAssemblySpec('A mounting plate 40 mm by 20 mm by 5 mm for the motor assembly.', complete);
+    expect(one.kind === 'assembly' && one.parts.length, JSON.stringify(one)).toBe(1);
   });
 });

@@ -71,6 +71,21 @@ describe('agent routes', { timeout: 120000 }, () => {
     expect(events).toMatch(/event: done\ndata: \{"status":"incomplete"/);
   });
 
+  it('ask the human to approve a change to a part of an assembly, which is a document of its own (L15 T4 C8)', async () => {
+    const parts = JSON.stringify({ missing: [], parts: [{ name: 'a', envelope: { values: [10, 10, 2], unit: 'mm' }, z: { from: 0, to: 2, unit: 'mm' } },
+      { name: 'b', envelope: { values: [10, 10, 2], unit: 'mm' }, z: { from: 0, to: 2, unit: 'mm' } }] });
+    const turns = [['new_part', '{"id":"p","document":"a","params":{"name":"a"}}'],
+      ['sketch_rectangle', '{"id":"s","document":"a","params":{"plane":"top","width":{"value":10,"unit":"mm"},"height":{"value":10,"unit":"mm"}}}'],
+      ['extrude', '{"id":"x","document":"a","params":{"sketch":"s","depth":{"value":2,"unit":"mm"}}}'],
+      ['modify_dimension', '{"id":"m","document":"a","params":{"parameter":"x.depth","value":{"value":3,"unit":"mm"}}}']];
+    let n = 0;
+    const port = await serve(async (r) => (r.json ? { text: parts, toolCalls: [], usage }
+      : n < turns.length ? { text: '', toolCalls: [{ id: `t${n}`, name: turns[n][0], arguments: turns[n++][1] }], usage } : { text: 'done', toolCalls: [], usage }), 300);
+    const { id } = JSON.parse((await call(port, 'POST', '/api/requests', { text: 'An assembly of two 10 mm by 10 mm by 2 mm plates named a and b.' })).text);
+    const events = (await call(port, 'GET', `/api/requests/${id}/events`)).text;
+    expect(events).toContain('event: approval');
+  });
+
   it('keep one manifest per request, with its prompt and final outcome, after the run (L10 T4)', async () => {
     const port = await serve(scripted(plate));
     const text = 'Plate 10 mm by 10 mm by 2 mm.';

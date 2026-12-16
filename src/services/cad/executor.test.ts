@@ -461,4 +461,21 @@ describe('executor', { timeout: 30000 }, () => {
     expect((await ex.execute(asm(op('a5', 'add_component', { name: 'again', part: 'asm-1', position: at(mm(0)) })), { requestId: 'r2' })).status).toBe('failed');
     expect((await ex.execute(asm(op('a6', 'new_assembly', { name: 'twice' })), { requestId: 'r2' })).error?.message).toMatch(/already exists/);
   });
+
+  it('counts an assembly\'s components from its own records, not from the adapter\'s reply (L15 T4 C10)', async () => {
+    const { ex } = await start(KERNEL);
+    expect((await ex.execute(EXTRUDE, { requestId: 'r1' })).status).toBe('succeeded');
+    const at = { x: mm(0), y: mm(0), z: mm(0) };
+    const asm = (o: object) => on('asm-1', o);
+    expect((await ex.execute(asm(op('a1', 'new_assembly', { name: 'pair' })), { requestId: 'r2' })).status).toBe('succeeded');
+    expect((await ex.execute(asm(op('a2', 'add_component', { name: 'left', part: 'doc-1', position: at })), { requestId: 'r2' })).status).toBe('succeeded');
+    const worker = (ex as any).worker;
+    const real = worker.request.bind(worker);
+    // an adapter that reports the second component added while the assembly still holds one solid
+    worker.request = (msg: any, ...rest: any[]) => (msg.kind === 'op' && msg.operation.type === 'add_component'
+      ? Promise.resolve({ kind: 'result', call: 'create_assembly', status: 'succeeded', result: { id: 'a3', components: 1 }, verification: null, error: null }) : real(msg, ...rest));
+    const lied = await ex.execute(asm(op('a3', 'add_component', { name: 'right', part: 'doc-1', position: at })), { requestId: 'r2' });
+    expect(lied.status).toBe('failed');
+    expect(lied.record.errorDetails.message).toMatch(/is not 2 valid solids/);
+  });
 });

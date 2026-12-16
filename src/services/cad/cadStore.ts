@@ -106,6 +106,11 @@ export class CadStore {
     return new Map(rows.map((r) => [r.id, r.type]));
   }
 
+  countSucceededType(docId: string, type: string): number {
+    return (this.db.prepare(`SELECT COUNT(*) AS n FROM operations WHERE document_id = ? AND status = 'succeeded'
+      AND json_extract(envelope_json, '$.type') = ?`).get(docId, type) as { n: number }).n;
+  }
+
   hasSucceededType(docId: string, types: string[]): boolean {
     return !!this.db.prepare(`SELECT 1 FROM operations WHERE document_id = ? AND status = 'succeeded'
       AND json_extract(envelope_json, '$.type') IN (${types.map(() => '?').join(', ')})`).get(docId, ...types);

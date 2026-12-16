@@ -40,7 +40,8 @@ export function agentRoutes(executor: Executor, complete: Complete, opts: { appr
 
   // The executor's single approval hook, answered by the request that owns the document.
   const approve = (op: any): Promise<Decision> => {
-    const run = [...runs.values()].find((r) => r.busy && r.document === op.target.document);
+    // an assembly request's parts are documents of their own, named after its document (L15 T4 C8)
+    const run = [...runs.values()].find((r) => r.busy && (r.document === op.target.document || op.target.document.startsWith(`${r.document}-`)));
     if (!run) return Promise.resolve('denied');
     return new Promise((resolve) => {
       // An approval nobody answers is a denial, so the executor, which waits inside its one-at-a-time lock, is released (council C6).

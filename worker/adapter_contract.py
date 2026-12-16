@@ -43,7 +43,10 @@ CASES = [
     {**_op(19, "add_component", {"name": "first", "part": "doc-contract", "position": {"x": _mm(0), "y": _mm(0), "z": _mm(0)}}), "target": {"document": "doc-contract-asm"}},
     {**_op(20, "add_component", {"name": "second", "part": "doc-contract-copy", "position": {"x": _mm(0), "y": _mm(0), "z": _mm(0)}}), "target": {"document": "doc-contract-asm"}},
     {**_op(21, "check_interference", {}), "target": {"document": "doc-contract-asm"}},
-    {**_op(22, "export", {"format": "step", "component": "second"}), "target": {"document": "doc-contract-asm"}},  # one component alone (L15 T3)
+    # A third copy 10 mm up, exported alone: the right component, where it is placed (L15 T3; L15 T4 C17)
+    {**_op(22, "add_component", {"name": "third", "part": "doc-contract", "position": {"x": _mm(0), "y": _mm(0), "z": _mm(10)}}), "target": {"document": "doc-contract-asm"}},
+    {**_op(23, "export", {"format": "step", "component": "third"}), "target": {"document": "doc-contract-asm"}},
+    {**_op(24, "export", {"format": "fcstd"}), "target": {"document": "doc-contract-asm"}},  # an assembly as a native file (L15 T4 C9)
 ]
 
 
@@ -67,7 +70,7 @@ def check_adapter(adapter):
     if not adapter.health().get("ok"):
         problems.append("health() is not ok")
     exported = None  # an adapter imports a file path; the executor resolves artifact ids to paths before this point
-    volume, components = None, 0  # the part's inspected volume; components added so far
+    volume, low, components = None, None, 0  # the part's inspected volume and lowest z; components added so far
     for case in CASES:
         case = copy.deepcopy(case)
         if case["type"] == "import" and exported:
@@ -86,7 +89,7 @@ def check_adapter(adapter):
         if claimed and case["type"] == "inspect" and out.get("verification") is None:
             problems.append("%s: returned no verification" % label)
         if claimed and case["type"] == "inspect" and out.get("verification"):
-            volume = out["verification"]["volume_mm3"]
+            volume, low = out["verification"]["volume_mm3"], out["verification"]["bbox_mm"]["min"]["z"]
         if claimed and case["type"] == "add_component" and out.get("status") == "succeeded":
             components += 1
             v = out.get("verification") or {}
@@ -105,8 +108,10 @@ def check_adapter(adapter):
                 problems.append("%s: reported an export with no re-import measurement" % label)
         if claimed and case["type"] == "export" and case["params"].get("component") and out.get("status") == "succeeded":
             v = out.get("verification") or {}
-            if (v.get("counts") or {}).get("solids") != 1 or volume is None or abs(v.get("volume_mm3", 0) - volume) > 1e-3 * volume:
-                problems.append("%s: exported component second is not one solid of the part's volume" % label)
+            placed = ((v.get("bbox_mm") or {}).get("min") or {}).get("z")
+            if (v.get("counts") or {}).get("solids") != 1 or volume is None or abs(v.get("volume_mm3", 0) - volume) > 1e-3 * volume \
+                    or placed is None or abs(placed - (low + 10)) > 1e-6:
+                problems.append("%s: exported component third is not one solid of the part's volume 10 mm above the part" % label)
         if claimed and case["type"] == "delete_feature" and out.get("status") == "succeeded":
             # a feature that is gone cannot be deleted again (L13 T5 C8)
             again = adapter.run({**copy.deepcopy(case), "id": case["id"] + "-again"})

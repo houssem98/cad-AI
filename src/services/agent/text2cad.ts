@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import type { Executor } from '../cad/executor';
 import { modelClient, type Complete } from '../model/modelClient';
-import { extractSpec, unitless, UNIT_QUESTION, type Spec } from './spec';
+import { extractAssemblySpec, extractSpec, type AssemblyPart, type Spec } from './spec';
 import { ASSEMBLY_PROMPT, ASSEMBLY_TOOLS, runToolLoop, type LoopResult } from './toolLoop';
 
 // L5 T4: request → spec or question → tool loop → the kernel's verdict. The report is built from execution records only,
@@ -32,12 +32,17 @@ const n = (x: number) => +x.toFixed(3);
 const extents = (v: any) => ['x', 'y', 'z'].map((a) => v.bbox_mm.max[a] - v.bbox_mm.min[a]);
 const sorted = (xs: number[]) => [...xs].sort((a, b) => a - b);
 
-// An assembly request goes to its own tools and prompt, so a part request is sent to the model byte for byte as before (L15 T3).
-export const ASSEMBLY_REQUEST = /\bassembly\b/i;
+// A request that speaks of assembling goes to the assembly spec, then, when it names two parts or more, to its own tools and prompt;
+// a part request without the word is sent to the model byte for byte as before (L15 T3; the words widened for L15 T4 C7).
+export const ASSEMBLY_REQUEST = /\bassembl(?:y|ies|e|ed|es|ing)\b/i;
 
 export async function text2cad(request: string, ctx: Text2CadContext): Promise<Text2CadResult> {
   const complete = ctx.complete ?? live();
-  if (!ctx.spec && ASSEMBLY_REQUEST.test(request)) return assembly2cad(request, { ...ctx, complete });
+  if (!ctx.spec && ASSEMBLY_REQUEST.test(request)) {
+    const asm = await extractAssemblySpec(request, complete);
+    if (asm.kind === 'asks') return asm;
+    if (asm.parts.length > 1) return assembly2cad(request, asm.parts, { ...ctx, complete });
+  } // one part that only mentions an assembly is built as a part
   const spec = ctx.spec ? { kind: 'spec' as const, spec: ctx.spec } : await extractSpec(request, complete);
   if (spec.kind === 'asks') return spec;
   const { executor, document } = ctx;
@@ -99,29 +104,43 @@ function ended(res: LoopResult, operations: Report['operations'], unresolved: Re
 }
 
 // L15 T3: an assembly request. Each part is built in its own document, then placed as a component of the request's document, which
-// becomes the assembly; a "done" stands only when the application finds a valid assembly of two or more solids, and, when the request
-// asks about interference, a check_interference has succeeded since the last component (I3).
-async function assembly2cad(request: string, ctx: Text2CadContext & { complete: Complete }): Promise<Text2CadResult> {
-  if (unitless(request)) return UNIT_QUESTION;
+// becomes the assembly. A "done" stands only when the application finds a valid assembly whose components are the spec's parts, each
+// of the size and height range the request states, and, when the request asks about interference, a check_interference has run on it
+// since its last component (I3; L15 T4 C2). Only this request's records on the assembly document itself count (C3).
+async function assembly2cad(request: string, parts: AssemblyPart[], ctx: Text2CadContext & { complete: Complete }): Promise<Text2CadResult> {
   const { executor, document, requestId } = ctx;
   const doc = (name: string) => (name === 'assembly' ? document : `${document}-${name}`);
   const route = (name: string, args: any) => ({ document: doc(String(args?.document ?? 'assembly')),
     params: name === 'add_component' && typeof args?.params?.part === 'string' ? { ...args.params, part: doc(args.params.part) } : args?.params ?? null });
-  const succeeded = (type: string) => executor.store.operationsFor(requestId).map((o, i) => (o.type === type && o.status === 'succeeded' ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
+  const own = () => executor.store.operationsFor(requestId).filter((o) => o.status === 'succeeded').map((o) => executor.store.record(o.rowId))
+    .filter((r) => r?.requestedOperation?.target?.document === document);
+  const last = (rs: any[], type: string) => rs.map((r) => r.requestedOperation.type).lastIndexOf(type);
   const verify = async () => {
-    const v = executor.store.document(document) ? (await executor.inspect(document)).verification : null;
+    const r = executor.store.document(document) ? await executor.inspect(document) : null;
+    const v = r?.verification;
     if (!v) return 'the assembly document does not exist';
-    if (succeeded('add_component') < 0) return 'no component has been added to the assembly';
-    if (!(v.valid && v.counts.solids >= 2)) return `the assembly holds ${v.counts.solids} solids and valid is ${v.valid}`;
-    if (/interfer/i.test(request) && succeeded('check_interference') < succeeded('add_component')) return 'the request asks about interference, and no check_interference has run since the last component';
+    const rs = own();
+    if (last(rs, 'add_component') < 0) return 'no component has been added to the assembly';
+    if (!v.valid) return 'the assembly is not valid';
+    const comps: any[] = r.result?.components ?? [];
+    if (comps.length !== parts.length) return `the assembly holds ${comps.length} components, but the request names ${parts.length} parts: ${parts.map((p) => p.name).join(', ')}`;
+    for (const p of parts) {
+      const c = comps.find((x) => x.name.toLowerCase() === p.name.toLowerCase());
+      if (!c) return `no component is named ${p.name}; name each component as the request names its part`;
+      const got = sorted(extents(c)), want = p.envelope_mm && sorted(p.envelope_mm);
+      if (want && got.some((g, i) => Math.abs(g - want[i]) > 0.05)) return `${p.name} measures ${got.map(n).join(' × ')} mm, but the request's size is ${want.map(n).join(' × ')} mm`;
+      const z = [c.bbox_mm.min.z, c.bbox_mm.max.z];
+      if (p.z_mm && z.some((g, i) => Math.abs(g - p.z_mm![i]) > 0.05)) return `${p.name} occupies z = ${z.map(n).join(' to ')} mm, but the request says z = ${p.z_mm.map(n).join(' to ')} mm`;
+    }
+    if (/interfer/i.test(request) && last(rs, 'check_interference') < last(rs, 'add_component')) return 'the request asks about interference, and no check_interference has run on the assembly since its last component';
     return null;
   };
-  const res = await runToolLoop(`Build this assembly: ${request}`, { ...ctx, verify, route, prompt: ASSEMBLY_PROMPT, tools: ASSEMBLY_TOOLS, agent: 'assembly' });
+  const res = await runToolLoop(`Build this assembly: ${request}\nParts, lengths in mm: ${JSON.stringify(parts)}`, { ...ctx, verify, route, prompt: ASSEMBLY_PROMPT, tools: ASSEMBLY_TOOLS, agent: 'assembly' });
   const { operations, unresolved, inspection, recorded } = summary(res, executor);
   if (res.status === 'done') {
-    const asm = executor.store.operationsFor(requestId).filter((o) => o.status === 'succeeded' && ['add_component', 'check_interference'].includes(o.type)).map((o) => executor.store.record(o.rowId));
-    const placed = asm.filter((r) => r.requestedOperation.type === 'add_component').at(-1);
-    const check = asm.filter((r) => r.requestedOperation.type === 'check_interference').at(-1);
+    const rs = own();
+    const placed = rs.filter((r) => r.requestedOperation.type === 'add_component').at(-1);
+    const check = rs.filter((r) => r.requestedOperation.type === 'check_interference').at(-1);
     const engine = placed.executionResult?.engine;
     const measurer = engine?.adapter === 'freecad' ? engine.cadVersion : 'the kernel';
     const x = check?.executionResult?.result;

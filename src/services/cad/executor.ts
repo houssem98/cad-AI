@@ -299,8 +299,12 @@ export class Executor {
 
   private unverified(p: any, docId: string, v: any, res: any): string | null {
     if (p.type === 'export' && !(res.result?.path && existsSync(res.result.path) && res.verification)) return 'the adapter reported an export with no file or no re-import measurement';
-    // An assembly holds one valid solid per component, each a placed copy of a part (L15 T2).
-    if (p.type === 'add_component') return v?.valid && v.counts?.solids === res.result?.components ? null : `after add_component ${p.id} the assembly is not ${res.result?.components} valid solids`;
+    // An assembly holds one valid solid per component, each a placed copy of a part (L15 T2), counted from its own records, not
+    // from the adapter's reply (L15 T4 C10).
+    if (p.type === 'add_component') {
+      const n = this.store.countSucceededType(docId, 'add_component') + 1;
+      return v?.valid && v.counts?.solids === n && res.result?.components === n ? null : `after add_component ${p.id} the assembly is not ${n} valid solids`;
+    }
     if (!SOLID.includes(p.type) && !this.store.hasSucceededType(docId, SOLID)) return null;
     if (!v?.valid) return `after ${p.type} ${p.id} the part is not a valid solid`;
     if (v.counts?.solids !== 1) return `after ${p.type} ${p.id} the part has ${v.counts?.solids} solids, not 1`;

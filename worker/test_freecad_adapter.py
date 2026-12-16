@@ -628,3 +628,43 @@ def test_components_that_only_touch_have_no_interference_on_either_adapter(tmp_p
             assert abs(outs[5]["result"]["volume_mm3"]) < 0.01, outs[5]
     finally:
         w.close()
+
+
+def test_an_assembly_lists_its_placed_components_and_no_edges_and_freecad_reads_its_tree(tmp_path):
+    """An assembly's inspection lists each component where it is placed, and no edges, since no operation takes an assembly's
+    edges (the two adapters named them differently); FreeCAD's feature tree lists the components (L15 T4 C15, C16; the agent
+    checks the placement a request states against this list, C2)."""
+    at = lambda z: {"x": mm(0), "y": mm(0), "z": mm(z)}
+    w = WorkerProxy(freecad_python(), str(tmp_path))
+    try:
+        for a in (w, KernelAdapter(artifact_dir=str(tmp_path))):
+            build(a, "cube", [("sketch_rectangle", {"plane": "top", "width": mm(10), "height": mm(10)}), ("extrude", {"depth": mm(10)})])
+            outs = [a.run(op("asm", 0, "new_assembly", {"name": "pair"})), a.run(op("asm", 1, "add_component", {"name": "low", "part": "cube", "position": at(0)})),
+                    a.run(op("asm", 2, "add_component", {"name": "high", "part": "cube", "position": at(30)}))]
+            assert [o["status"] for o in outs] == ["succeeded"] * 3, outs
+            got = a.run(op("asm", 3, "inspect", {}))["result"]
+            assert got["edges"] == [], got["edges"][:2]
+            comps = {c["name"]: c for c in got["components"]}
+            assert list(comps) == ["low", "high"], got["components"]
+            assert [round(comps["high"]["bbox_mm"][e]["z"], 6) for e in ("min", "max")] == [30, 40], comps
+            assert abs(comps["low"]["volume_mm3"] - 1000) < 1e-6, comps
+            assert "components" not in a.run(op("cube", 9, "inspect", {}))["result"]
+        tree = w.tree("asm")
+        assert tree["status"] == "succeeded" and [n["name"] for n in tree["tree"]] == ["low", "high"], tree
+    finally:
+        w.close()
+
+
+def test_an_imported_brep_keeps_the_placement_its_shape_carries(tmp_path):
+    """A BREP of a shape moved 30 mm along x imports where the file puts it, on both adapters, as a STEP does (L15 T4 C19)."""
+    from build123d import Box, Pos, export_brep
+    src = tmp_path / "moved.brep"
+    assert export_brep(Box(10, 10, 10).moved(Pos(35, 5, 5)), str(src))  # a 10 mm cube from x = 30 to 40, its location in the file
+    w = WorkerProxy(freecad_python(), str(tmp_path))
+    try:
+        for a in (w, KernelAdapter(artifact_dir=str(tmp_path))):
+            assert a.run(op("moved", 0, "import", {"artifact": str(src)}))["status"] == "succeeded"
+            v = a.run(op("moved", 1, "inspect", {}))["verification"]
+            assert round(v["bbox_mm"]["min"]["x"], 6) == 30 and round(v["bbox_mm"]["max"]["x"], 6) == 40, v
+    finally:
+        w.close()

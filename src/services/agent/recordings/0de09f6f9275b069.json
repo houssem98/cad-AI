@@ -1,0 +1,51 @@
+{
+ "request": {
+  "model": "deepseek-flash",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You turn a request for an assembly of mechanical parts into a JSON spec. Reply with JSON only, in this shape:\n{\"parts\": [{\"name\": \"<the part's name>\", \"envelope\": {\"values\": [<number>, <number>, <number>], \"unit\": \"mm\" | \"cm\" | \"m\" | \"in\"} | null, \"z\": {\"from\": <number>, \"to\": <number>, \"unit\": \"mm\" | \"cm\" | \"m\" | \"in\"} | null}], \"missing\": [\"<what is missing>\"]}\nList each separate part the request names, once; a request for one part that only mentions an assembly lists that one part.\n\"envelope\" is the part's overall size along its three axes when the request states all three (a rod: diameter, diameter, length; a ring: outside diameter, outside diameter, width); otherwise null.\n\"z\" is the range of heights the part occupies when the request states it; otherwise null.\nPut in \"missing\" each dimension without which a part's geometry cannot be built, and each pair of stated dimensions that contradict each other, naming both values. Never assume a default or a typical value."
+   },
+   {
+    "role": "user",
+    "content": "Make an assembly of two parts named block and pin. The block is 50 mm by 50 mm by 20 mm. The pin is a 10 mm diameter cylinder 30 mm long, and the pin is 12 mm in diameter."
+   }
+  ],
+  "temperature": 0,
+  "max_tokens": 600,
+  "thinking": {
+   "type": "disabled"
+  },
+  "response_format": {
+   "type": "json_object"
+  }
+ },
+ "response": {
+  "id": "ff6233da-971e-4e50-a253-d9d8328b909b",
+  "object": "chat.completion",
+  "created": 1797410106,
+  "model": "deepseek-flash",
+  "choices": [
+   {
+    "index": 0,
+    "message": {
+     "role": "assistant",
+     "content": "{\"parts\": [{\"name\": \"block\", \"envelope\": {\"values\": [50, 50, 20], \"unit\": \"mm\"}, \"z\": null}, {\"name\": \"pin\", \"envelope\": null, \"z\": null}], \"missing\": [\"pin diameter contradiction: stated as 10 mm and 12 mm\"]}"
+    },
+    "logprobs": null,
+    "finish_reason": "stop"
+   }
+  ],
+  "usage": {
+   "prompt_tokens": 332,
+   "completion_tokens": 74,
+   "total_tokens": 406,
+   "prompt_tokens_details": {
+    "cached_tokens": 128
+   },
+   "prompt_cache_hit_tokens": 128,
+   "prompt_cache_miss_tokens": 204
+  },
+  "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397"
+ }
+}

@@ -75,3 +75,24 @@ def test_a_chain_of_mates_places_parts_the_same_in_any_order_and_a_loop_is_refus
     loop = {"kind": "face", "instance": "base", "face": "-z", "to": "lid", "to_face": "+z", "offset": [0, 0]}
     with pytest.raises(PreconditionFailed, match="loop"):
         assemble(parts, insts, [blk_on_base, lid_on_blk, loop])
+
+
+def test_the_kernel_measures_interference_when_its_intersection_returns_nothing(tmp_path, monkeypatch):
+    """build123d returns None from an intersection both when nothing is common and when the boolean fails; the kernel
+    does not read that None as no interference while the parts overlap (L15 T4 C14)."""
+    import build123d
+    from adapter_kernel import KernelAdapter
+    mm = lambda v: {"value": v, "unit": "mm"}
+    op = lambda doc, n, kind, params: {"id": "%s-%d" % (doc, n), "target": {"document": doc}, "type": kind, "params": params,
+                                       "preconditions": [], "status": "pending", "result": None, "verification": None, "error": None}
+    a = KernelAdapter(artifact_dir=str(tmp_path))
+    for n, (kind, p) in enumerate([("new_part", {"name": "cube"}), ("sketch_rectangle", {"plane": "top", "width": mm(10), "height": mm(10)}),
+                                   ("extrude", {"sketch": "cube-1", "depth": mm(10)})]):
+        assert a.run(op("cube", n, kind, p))["status"] == "succeeded"
+    for n, x in enumerate((0, 5)):
+        a.run(op("asm", 0, "new_assembly", {"name": "pair"})) if n == 0 else None
+        assert a.run(op("asm", n + 1, "add_component", {"name": "c%d" % n, "part": "cube", "position": {"x": mm(x), "y": mm(0), "z": mm(0)}}))["status"] == "succeeded"
+    for cls in (build123d.Shape, build123d.Compound):  # each defines its own &
+        monkeypatch.setattr(cls, "__and__", lambda self, other: None)
+    got = a.run(op("asm", 3, "check_interference", {}))
+    assert got["status"] == "succeeded" and abs(got["result"]["volume_mm3"] - 500) < 1e-6, got

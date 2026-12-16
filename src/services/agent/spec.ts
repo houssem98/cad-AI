@@ -56,3 +56,37 @@ export async function extractSpec(request: string, complete: Complete): Promise<
   return { kind: 'spec', spec: { part: raw.part, dimensions, envelope_mm: env ? env.values.map((v: number) => mm(v, env.unit)) : null,
     assumptions: Array.isArray(raw.assumptions) ? raw.assumptions.map(String).filter((s: string) => s.trim()) : [] } };
 }
+
+// L15 T4 C1: an assembly request becomes its parts, each with the overall size and height range the request states, or a question.
+// A missing or contradictory dimension is asked for, never guessed (I12), as for one part.
+export interface AssemblyPart { name: string; envelope_mm: number[] | null; z_mm: number[] | null }
+export type AssemblySpecResult = { kind: 'assembly'; parts: AssemblyPart[] } | { kind: 'asks'; question: string; missing: string[] };
+
+export const ASSEMBLY_SPEC_PROMPT = `You turn a request for an assembly of mechanical parts into a JSON spec. Reply with JSON only, in this shape:
+{"parts": [{"name": "<the part's name>", "envelope": {"values": [<number>, <number>, <number>], "unit": "mm" | "cm" | "m" | "in"} | null, "z": {"from": <number>, "to": <number>, "unit": "mm" | "cm" | "m" | "in"} | null}], "missing": ["<what is missing>"]}
+List each separate part the request names, once; a request for one part that only mentions an assembly lists that one part.
+"envelope" is the part's overall size along its three axes when the request states all three (a rod: diameter, diameter, length; a ring: outside diameter, outside diameter, width); otherwise null.
+"z" is the range of heights the part occupies when the request states it; otherwise null.
+Put in "missing" each dimension without which a part's geometry cannot be built, and each pair of stated dimensions that contradict each other, naming both values. Never assume a default or a typical value.`;
+
+export async function extractAssemblySpec(request: string, complete: Complete): Promise<AssemblySpecResult> {
+  if (unitless(request)) return UNIT_QUESTION;
+  const { text } = await complete({ json: true, maxTokens: 600, messages: [{ role: 'system', content: ASSEMBLY_SPEC_PROMPT }, { role: 'user', content: request }] });
+  let raw: any;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new ModelError('the model returned no JSON spec');
+  }
+  const unit = (u: any) => Object.hasOwn(MM, u);
+  const envOk = (e: any) => e == null || (Array.isArray(e.values) && e.values.length === 3 && e.values.every((v: any) => Number.isFinite(v) && v > 0) && unit(e.unit));
+  const zOk = (z: any) => z == null || (Number.isFinite(z.from) && Number.isFinite(z.to) && unit(z.unit));
+  if (!Array.isArray(raw?.parts) || !Array.isArray(raw.missing) || !raw.parts.every((p: any) => typeof p?.name === 'string' && p.name.trim() && envOk(p.envelope) && zOk(p.z)))
+    throw new ModelError('the model returned an assembly spec that is not in the typed shape');
+  const missing = raw.missing.map(String).filter((s: string) => s.trim());
+  if (missing.length) return { kind: 'asks', missing, question: `What ${missing.length > 1 ? 'are' : 'is'} the ${missing.join(', ')}?` };
+  const mm = (v: number, u: Unit) => +(v * MM[u]).toFixed(6);
+  return { kind: 'assembly', parts: raw.parts.map((p: any) => ({ name: p.name.trim(),
+    envelope_mm: p.envelope ? p.envelope.values.map((v: number) => mm(v, p.envelope.unit)) : null,
+    z_mm: p.z ? [mm(p.z.from, p.z.unit), mm(p.z.to, p.z.unit)].sort((a, b) => a - b) : null })) };
+}

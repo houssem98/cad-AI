@@ -128,6 +128,16 @@ def _read(path):
     return shape
 
 
+def _common(a, b):
+    """The volume two shapes share. build123d returns None both when nothing is common (imported solids) and when the boolean
+    fails, so a None is settled by subtraction (L15 T4 C14)."""
+    x = a & b
+    if x is not None:
+        return x.volume
+    rest = a - b
+    return a.volume - (rest.volume if rest is not None else 0.0)
+
+
 class KernelAdapter(Adapter):
     """build123d on OpenCascade. A document is its feature history; every change replays it from the start,
     so a failed operation never leaves the document half changed."""
@@ -218,8 +228,7 @@ class KernelAdapter(Adapter):
             raise PreconditionFailed("document %s is a part, not an assembly" % op["target"]["document"])
         part, placed = self._build(history)
         names = list(placed)
-        common = lambda x: x.volume if x is not None else 0.0  # imported solids with nothing in common intersect to None
-        pairs = [{"a": a, "b": b, "volume_mm3": common(placed[a] & placed[b])} for i, a in enumerate(names) for b in names[i + 1:]]
+        pairs = [{"a": a, "b": b, "volume_mm3": _common(placed[a], placed[b])} for i, a in enumerate(names) for b in names[i + 1:]]
         return outcome("succeeded", result={"id": op["id"], "pairs": pairs, "volume_mm3": sum(x["volume_mm3"] for x in pairs)},
                        verification=_verification(part))
 
@@ -238,11 +247,14 @@ class KernelAdapter(Adapter):
         history = self.docs.get(op["target"]["document"], [])
         part, snapshots = self._build(history)
         material = next((o["params"]["material"] for o in reversed(history) if o["type"] == "assign_material"), None)
+        assembly = bool(history) and history[0]["type"] == "new_assembly"
         result = {"features": [o["id"] for o in history], "material": material,
                   "area_mm2": part.area if part is not None else 0,
                   "cylindrical_faces": len(part.faces().filter_by(GeomType.CYLINDER)) if part is not None else 0,
                   **(_measure(part) if part is not None else {"holes": 0, "hole_list": [], "rounds": [], "bevels": []}),
-                  "edges": _edge_list(part, next(reversed(snapshots), None)) if part is not None else []}
+                  "edges": _edge_list(part, next(reversed(snapshots), None)) if part is not None and not assembly else []}
+        if assembly:  # each component where it is placed; no operation takes an assembly's edges (L15 T4 C2, C16)
+            result["components"] = [{"name": n, "bbox_mm": _verification(sh)["bbox_mm"], "volume_mm3": sh.volume} for n, sh in snapshots.items()]
         return outcome("succeeded", result=result, verification=_verification(part))
 
     def tessellate(self, document):

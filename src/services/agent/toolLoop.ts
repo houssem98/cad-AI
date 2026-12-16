@@ -47,7 +47,7 @@ When the request is done, reply with one line and call no tool.`;
 export const ASSEMBLY_PROMPT = `You build an assembly of parts in a CAD application by calling tools. Each tool is one operation on the document its "document" argument names:
 a part's name, or "assembly". The application's inspection after each operation comes back to you.
 Build each part in its own document, starting with new_part, at the origin. Then call new_assembly on "assembly", and add_component on "assembly" once
-per part: "name" is the component's name, "part" the part's document, and "position" moves the part's origin there.
+per part: "name" is the component's name, as the parts list names the part, "part" the part's document, and "position" moves the part's origin there.
 Lengths are {"value": <number>, "unit": "mm" | "cm" | "m" | "in"}. Sketches lie on a plane through the origin: "top" is XY, "front" is XZ, "right" is YZ,
 centred on the origin unless given a center. extrude and cut take a sketch id; an extrude of a "top" sketch grows along +Z from z = 0.
 Holes are drilled along Z from the top of the part at XY positions. If the request asks about interference, call check_interference on "assembly" after the last component.
