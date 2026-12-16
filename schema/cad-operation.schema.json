@@ -8,7 +8,7 @@
   "properties": {
     "id": { "type": "string", "minLength": 1 },
     "target": { "$ref": "#/$defs/target" },
-    "type": { "enum": ["new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "cut", "hole", "fillet", "chamfer", "modify_dimension", "assign_material", "inspect", "export", "import", "delete_feature"] },
+    "type": { "enum": ["new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "extrude", "cut", "hole", "fillet", "chamfer", "modify_dimension", "assign_material", "inspect", "export", "import", "delete_feature", "new_assembly", "add_component", "check_interference"] },
     "params": { "type": "object" },
     "preconditions": { "type": "array", "items": { "$ref": "#/$defs/precondition" } },
     "status": { "enum": ["pending", "validated", "awaiting_approval", "running", "inspecting", "succeeded", "failed", "cancelled", "unsupported"] },
@@ -78,7 +78,10 @@
       "inspect": { "type": "object", "additionalProperties": false, "properties": {} },
       "export": { "type": "object", "additionalProperties": false, "required": ["format"], "properties": { "format": { "enum": ["step", "brep", "fcstd"] } } },
       "import": { "type": "object", "additionalProperties": false, "required": ["artifact"], "properties": { "artifact": { "type": "string", "minLength": 1 } } },
-      "delete_feature": { "type": "object", "additionalProperties": false, "required": ["feature"], "properties": { "feature": { "type": "string", "minLength": 1 } } }
+      "delete_feature": { "type": "object", "additionalProperties": false, "required": ["feature"], "properties": { "feature": { "type": "string", "minLength": 1 } } },
+      "new_assembly": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "type": "string", "minLength": 1 } } },
+      "add_component": { "type": "object", "additionalProperties": false, "required": ["name", "part", "position"], "properties": { "name": { "type": "string", "minLength": 1 }, "part": { "type": "string", "minLength": 1 }, "position": { "type": "object", "additionalProperties": false, "required": ["x", "y", "z"], "properties": { "x": { "$ref": "#/$defs/coordinate" }, "y": { "$ref": "#/$defs/coordinate" }, "z": { "$ref": "#/$defs/coordinate" } } } } },
+      "check_interference": { "type": "object", "additionalProperties": false, "properties": {} }
     }
   }
 }

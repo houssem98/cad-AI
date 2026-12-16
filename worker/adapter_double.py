@@ -17,7 +17,7 @@ class DoubleAdapter(Adapter):
     """
 
     def __init__(self, lacks=(), hangs=(), fails=(), hang_inspect=()):
-        self.lacks = set(lacks) | {"export", "import", "delete_feature"}
+        self.lacks = set(lacks) | {"export", "import", "delete_feature", "new_assembly", "add_component", "check_interference"}  # no geometry to place or intersect
         self.hangs, self.fails, self.hang_inspect = set(hangs), set(fails), set(hang_inspect)
         self.docs, self.last = {}, {}
 

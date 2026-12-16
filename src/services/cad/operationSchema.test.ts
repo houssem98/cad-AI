@@ -19,6 +19,12 @@ describe('operation schema', () => {
     expect(validateProposal(op)).toEqual([]);
   });
 
+  it('refuses the assembly kinds from the agent, whose tools do not offer them yet, and not from other callers (L15 T2)', () => {
+    const op = { ...structuredClone(fixtures.base), type: 'check_interference', params: {} };
+    expect(validateProposal(op, true).map((e) => e.path)).toContain('/type');
+    expect(validateProposal(op)).toEqual([]);
+  });
+
   it('refuses a delete_feature from the agent, whose tools do not offer it, and not from other callers (L13 T5 C2)', () => {
     const op = { ...structuredClone(fixtures.base), type: 'delete_feature', params: { feature: 'b3' } };
     expect(validateProposal(op, true).map((e) => e.path)).toContain('/type');

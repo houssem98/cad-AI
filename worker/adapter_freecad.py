@@ -30,6 +30,7 @@ PLANES = {"top": (V(1, 0, 0), V(0, 0, 1)), "front": (V(1, 0, 0), V(0, -1, 0)), "
 SUPPORTED = set(TYPES)  # since L11 T5
 SOLIDS = {"extrude": "Pad", "cut": "Pocket", "hole": "Hole", "fillet": "Fillet", "chamfer": "Chamfer"}  # operation: PartDesign feature
 NAMED = {*SOLIDS, "import"}  # operations whose solid names edges, as the kernel adapter's snapshots do
+ASSEMBLY_OPS = {"new_assembly", "add_component", "check_interference"}  # what an assembly document takes (L15 T2)
 WRITERS = {"step": "exportStep", "brep": "exportBrep", "fcstd": None}  # fcstd: the document itself, saved natively (L11 T6)
 REMOVED_MIN_MM3 = 1e-6  # as the kernel adapter: a cut or hole must remove material where it says
 VOLUME_TOL, BBOX_TOL_MM = 1e-4, 1e-3  # as the kernel adapter: an export counts only when its re-import matches
@@ -253,7 +254,7 @@ class FreeCADAdapter(Adapter):
         self.artifact_dir = artifact_dir
 
     def capabilities(self):
-        return {"adapter": "freecad", "version": "1", "cad_version": cad_version(), "documents": ["part"], "exports": sorted(WRITERS),
+        return {"adapter": "freecad", "version": "1", "cad_version": cad_version(), "documents": ["part", "assembly"], "exports": sorted(WRITERS),
                 "operations": {t: "supported" if t in SUPPORTED else "unsupported" for t in TYPES}}
 
     def health(self):
@@ -263,7 +264,78 @@ class FreeCADAdapter(Adapter):
         d = self.docs.get(op["target"]["document"])
         if d is None:
             raise PreconditionFailed("document %s does not exist" % op["target"]["document"])
+        if d["body"] is None and op["type"] not in ASSEMBLY_OPS | {"export"}:
+            raise PreconditionFailed("document %s is an assembly; it takes components, not %s" % (op["target"]["document"], op["type"]))
         return d
+
+    def _assembly(self, op):
+        d = self._doc(op)
+        if d["body"] is not None:
+            raise PreconditionFailed("document %s is a part, not an assembly" % op["target"]["document"])
+        return d
+
+    @staticmethod
+    def _components(d):
+        """Each component's name and placed shape, in the order they were added."""
+        return [(o["params"]["name"], d["objects"][k].Shape) for k, o in d["ops"].items() if o["type"] == "add_component"]
+
+    def _shape(self, d):
+        """A part's Body shape, or an assembly's components as one compound; None when there is no solid."""
+        if d["body"] is not None:
+            shape = d["body"].Shape
+            return None if shape.isNull() or not shape.Solids else shape
+        shapes = [sh for _, sh in self._components(d)]
+        return Part.makeCompound(shapes) if shapes else None
+
+    def create_assembly(self, op):
+        """new_assembly makes a document holding FreeCAD's own Assembly object and its joint group. add_component places a
+        copy of a part document's solid, as it is now, moved by the position, and grounds the first component as FreeCAD's
+        assembly workbench does; a later change to the part leaves the assembly as built, as in the kernel adapter."""
+        if op["type"] == "new_assembly":
+            self._free(op)
+            doc = App.newDocument()
+            doc.UndoMode = 1
+            asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+            asm.newObject("Assembly::JointGroup", "Joints")
+            doc.recompute()
+            self.docs[op["target"]["document"]] = {"doc": doc, "body": None, "objects": {op["id"]: asm}, "ops": {op["id"]: op},
+                                                   "material": None, "default_material": None}
+            return outcome("succeeded", result={"id": op["id"], "native": _native(asm)})
+        d, p = self._assembly(op), op["params"]
+        source = self.docs.get(p["part"])
+        if source is None:
+            raise PreconditionFailed("part document %s does not exist" % p["part"])
+        if source["body"] is None:
+            raise PreconditionFailed("component %s must be a part document, not an assembly" % p["part"])
+        shape = self._shape(source)
+        if shape is None:
+            raise PreconditionFailed("part document %s has no solid" % p["part"])
+        if any(name == p["name"] for name, _ in self._components(d)):
+            raise PreconditionFailed("component %s already exists" % p["name"])
+        asm, first = d["objects"][next(iter(d["ops"]))], not self._components(d)
+
+        def make():
+            o = asm.newObject("Part::Feature", "Component")
+            o.Label, o.Shape = p["name"], shape.copy()
+            o.Placement = App.Placement(V(*(p["position"][k]["value"] for k in "xyz")), App.Rotation())
+            if first:
+                import JointObject  # FreeCAD's assembly workbench, headless since L15 T1
+                ground = asm.Group[0].newObject("App::FeaturePython", "GroundedJoint")
+                JointObject.GroundedJoint(ground, o)
+            return o
+        d["objects"][op["id"]] = self._change(d, op["id"], make)
+        d["ops"][op["id"]] = op
+        whole = self._shape(d)
+        return outcome("succeeded", result={"id": op["id"], "components": len(whole.Solids), "native": _native(d["objects"][op["id"]])},
+                       verification=_verification(whole))
+
+    def check_interference(self, op):
+        """The common volume of every pair of components, measured by FreeCAD; a read, like inspect."""
+        d = self._assembly(op)
+        comps = self._components(d)
+        pairs = [{"a": a, "b": b, "volume_mm3": sa.common(sb).Volume} for i, (a, sa) in enumerate(comps) for b, sb in comps[i + 1:]]
+        return outcome("succeeded", result={"id": op["id"], "pairs": pairs, "volume_mm3": sum(x["volume_mm3"] for x in pairs)},
+                       verification=_verification(self._shape(d)))
 
     @staticmethod
     def _change(d, label, make):
@@ -340,8 +412,8 @@ class FreeCADAdapter(Adapter):
 
     def export_document(self, op):
         d = self._doc(op)
-        shape = d["body"].Shape
-        if shape.isNull() or not shape.Solids:
+        shape = self._shape(d)
+        if shape is None:
             raise PreconditionFailed("the document has no solid to export")
         if not self.artifact_dir:
             raise RuntimeError("the worker was started without an artifact folder")
@@ -509,7 +581,7 @@ class FreeCADAdapter(Adapter):
     def _write(d, path):
         """The document as a native FreeCAD file, carrying each object's operation so a reopened part can still change."""
         state = {"ops": list(d["ops"].values()), "objects": {k: o.Name for k, o in d["objects"].items()},
-                 "material": d["material"], "default_material": d["default_material"].UUID}
+                 "material": d["material"], "default_material": d["default_material"].UUID if d["default_material"] else None}
         d["doc"].Meta = {**d["doc"].Meta, "cad_ai": json.dumps(state)}
         _save(d["doc"], path)
 
@@ -530,10 +602,10 @@ class FreeCADAdapter(Adapter):
         if bad:
             raise RuntimeError("FreeCAD marked %s invalid on reopening" % ", ".join(bad))
         state = json.loads(doc.Meta["cad_ai"])
-        self.docs[document] = {"doc": doc, "body": next(o for o in doc.Objects if o.TypeId == "PartDesign::Body"),
+        self.docs[document] = {"doc": doc, "body": next((o for o in doc.Objects if o.TypeId == "PartDesign::Body"), None),  # None: an assembly
                                "objects": {k: doc.getObject(n) for k, n in state["objects"].items()},
                                "ops": {o["id"]: o for o in state["ops"]}, "material": state["material"],
-                               "default_material": Materials.MaterialManager().getMaterial(state["default_material"])}
+                               "default_material": Materials.MaterialManager().getMaterial(state["default_material"]) if state["default_material"] else None}
 
     def inspect_feature_tree(self, document):
         """Each object the Body builds from, in order, with the objects it reads, from FreeCAD's own document (L11 T7)."""
@@ -587,9 +659,10 @@ class FreeCADAdapter(Adapter):
         """A GLB of the document's solid for the viewport, meshed and written by FreeCAD: a preview, never evidence (I3).
         A copy is meshed and written from a scratch document, so the part's own document and undo history stay as they were."""
         d = self.docs.get(document)
-        shape = d["body"].Shape.copy() if d else None
-        if shape is None or shape.isNull() or not shape.Solids:
+        shape = self._shape(d) if d else None
+        if shape is None:
             raise PreconditionFailed("the document has no solid to preview")
+        shape = shape.copy()
         shape.tessellate(0.1)  # FreeCAD's glTF writer writes only a mesh the shape already holds (L12 T7)
         scratch = App.newDocument()
         try:
@@ -605,9 +678,7 @@ class FreeCADAdapter(Adapter):
 
     def inspect_geometry(self, op):
         d = self.docs.get(op["target"]["document"])
-        shape = d["body"].Shape if d else None
-        if shape is not None and (shape.isNull() or not shape.Solids):
-            shape = None
+        shape = self._shape(d) if d else None
         last = next((k for k in reversed(d["ops"]) if d["ops"][k]["type"] in NAMED), None) if d else None
         result = {"features": list(d["objects"]) if d else [], "material": d["material"] if d else None, "area_mm2": shape.Area if shape else 0,
                   "cylindrical_faces": sum(f.Surface.TypeId == "Part::GeomCylinder" for f in shape.Faces) if shape else 0,

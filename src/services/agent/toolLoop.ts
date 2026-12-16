@@ -24,7 +24,9 @@ const AGENT_PARAMS = (params: any) => {
 };
 
 // One tool per operation type, its parameters the schema's own params for that type.
-export const TOOLS = schema.properties.type.enum.filter((name) => name !== 'delete_feature').map((name) => ({
+export const NOT_OFFERED = ['delete_feature', 'new_assembly', 'add_component', 'check_interference'];
+// Not offered: delete_feature (L13 T5), and the assembly kinds until the agent can target more than one document (L15 T3).
+export const TOOLS = schema.properties.type.enum.filter((name) => !NOT_OFFERED.includes(name)).map((name) => ({
   type: 'function',
   function: { name, parameters: { type: 'object', additionalProperties: false, required: ['id', 'params'],
     properties: { id: { type: 'string', description: 'a new id for this operation' }, params: AGENT_PARAMS(inline(defs.params[name])) } } },

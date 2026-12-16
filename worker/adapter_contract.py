@@ -6,7 +6,7 @@ from operation_schema import DEFS, SCHEMA, validate_operation
 
 TYPES = SCHEMA["properties"]["type"]["enum"]
 EXPORT_FORMATS = DEFS["params"]["export"]["properties"]["format"]["enum"]
-DOCUMENT_KINDS = {"part"}  # the only kind the cases below build
+DOCUMENT_KINDS = {"part", "assembly"}  # the kinds the cases below build
 
 
 def _mm(v):
@@ -37,6 +37,12 @@ CASES = [
     {**_op(15, "import", {"artifact": "c13"}), "target": {"document": "doc-contract-copy"}},
     _op(16, "export", {"format": "fcstd"}),  # every export format the schema defines has a case (council C12)
     _op(17, "delete_feature", {"feature": "c07"}),  # a sketch nothing builds on (L13 T4)
+    # An assembly of the part and its imported copy, both where they were built: they overlap wholly, so the measured
+    # interference is the part's own volume (L15 T2).
+    {**_op(18, "new_assembly", {"name": "contract assembly"}), "target": {"document": "doc-contract-asm"}},
+    {**_op(19, "add_component", {"name": "first", "part": "doc-contract", "position": {"x": _mm(0), "y": _mm(0), "z": _mm(0)}}), "target": {"document": "doc-contract-asm"}},
+    {**_op(20, "add_component", {"name": "second", "part": "doc-contract-copy", "position": {"x": _mm(0), "y": _mm(0), "z": _mm(0)}}), "target": {"document": "doc-contract-asm"}},
+    {**_op(21, "check_interference", {}), "target": {"document": "doc-contract-asm"}},
 ]
 
 
@@ -60,6 +66,7 @@ def check_adapter(adapter):
     if not adapter.health().get("ok"):
         problems.append("health() is not ok")
     exported = None  # an adapter imports a file path; the executor resolves artifact ids to paths before this point
+    volume, components = None, 0  # the part's inspected volume; components added so far
     for case in CASES:
         case = copy.deepcopy(case)
         if case["type"] == "import" and exported:
@@ -77,6 +84,17 @@ def check_adapter(adapter):
             problems.append("%s: not claimed but returned %s" % (label, out.get("status")))
         if claimed and case["type"] == "inspect" and out.get("verification") is None:
             problems.append("%s: returned no verification" % label)
+        if claimed and case["type"] == "inspect" and out.get("verification"):
+            volume = out["verification"]["volume_mm3"]
+        if claimed and case["type"] == "add_component" and out.get("status") == "succeeded":
+            components += 1
+            v = out.get("verification") or {}
+            if not v.get("valid") or (v.get("counts") or {}).get("solids") != components or (out.get("result") or {}).get("components") != components:
+                problems.append("%s: reported a component without a valid assembly of %d solids" % (label, components))
+        if claimed and case["type"] == "check_interference" and out.get("status") == "succeeded":
+            measured = (out.get("result") or {}).get("volume_mm3")
+            if volume is None or measured is None or abs(measured - volume) > 1e-3 * volume:
+                problems.append("%s: measured %s mm3 of interference, not the part's %s" % (label, measured, volume))
         if claimed and case["type"] == "export" and out.get("status") == "succeeded":
             r = out.get("result") or {}
             path = Path(r["path"]) if r.get("path") else None

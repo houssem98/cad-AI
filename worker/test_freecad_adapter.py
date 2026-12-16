@@ -9,6 +9,7 @@ from pathlib import Path
 
 from adapter import Adapter
 from adapter_contract import check_adapter
+from adapter_kernel import KernelAdapter
 
 WORKER = Path(__file__).parent / "main.py"
 
@@ -65,7 +66,8 @@ CLAIMED = {"new_part", "sketch_rectangle", "sketch_circle", "sketch_polyline", "
            "cut", "hole",  # since L11 T3
            "fillet", "chamfer", "modify_dimension",  # since L11 T4
            "assign_material", "export", "import",  # since L11 T5
-           "delete_feature"}  # since L13 T4: every operation the schema defines
+           "delete_feature",  # since L13 T4
+           "new_assembly", "add_component", "check_interference"}  # since L15 T2: every operation the schema defines
 
 
 def test_the_freecad_worker_reports_its_version_and_meets_the_contract_claiming_only_what_it_builds(tmp_path):
@@ -76,7 +78,7 @@ def test_the_freecad_worker_reports_its_version_and_meets_the_contract_claiming_
         m = w.capabilities()
         assert m["adapter"] == "freecad" and m["cad_version"] == h["cad_version"], m
         assert {t for t, c in m["operations"].items() if c == "supported"} == CLAIMED, m
-        assert m["exports"] == ["brep", "fcstd", "step"] and m["documents"] == ["part"], m
+        assert m["exports"] == ["brep", "fcstd", "step"] and m["documents"] == ["part", "assembly"], m
         assert check_adapter(w) == []
     finally:
         w.close()
@@ -561,3 +563,39 @@ def test_an_export_counts_only_when_its_reimport_is_one_valid_solid():
     out = subprocess.run([freecad_python(), "-c", MATCHES], cwd=Path(__file__).parent, capture_output=True, text=True, timeout=120)
     assert out.returncode == 0, out.stderr
     assert out.stdout.split()[-3:] == ["True", "False", "False"], out.stdout
+
+
+def test_an_assembly_measures_the_interference_the_kernel_measures_and_keeps_its_copies(tmp_path):
+    """Two 10 mm cubes, the second moved 5 mm along x: 500 mm3 in common, by hand, on FreeCAD and on the kernel. A component is
+    the part as it was when added, so changing the part afterwards leaves the assembly as built; an assembly takes no part
+    operation and no assembly as a component; and a reopened checkpoint measures the same (L15 T2)."""
+    cube = [("sketch_rectangle", {"plane": "top", "width": mm(10), "height": mm(10)}), ("extrude", {"depth": mm(10)})]
+    at = lambda x: {"x": mm(x), "y": mm(0), "z": mm(0)}
+    w = WorkerProxy(freecad_python(), str(tmp_path))
+    try:
+        for a in (w, KernelAdapter(artifact_dir=str(tmp_path))):
+            build(a, "cube", cube)
+            outs = [a.run(op("asm", 0, "new_assembly", {"name": "pair"})),
+                    a.run(op("asm", 1, "add_component", {"name": "left", "part": "cube", "position": at(0)})),
+                    a.run(op("asm", 2, "add_component", {"name": "right", "part": "cube", "position": at(5)}))]
+            assert [o["status"] for o in outs] == ["succeeded"] * 3, outs
+            assert outs[2]["result"]["components"] == 2 and outs[2]["verification"]["counts"]["solids"] == 2, outs[2]
+            got = a.run(op("asm", 3, "check_interference", {}))
+            assert got["status"] == "succeeded" and [p["a"] + "/" + p["b"] for p in got["result"]["pairs"]] == ["left/right"], got
+            assert abs(got["result"]["volume_mm3"] - 500) < 1e-6, got
+            assert abs(got["verification"]["volume_mm3"] - 2000) < 1e-6, got  # each component whole, overlap counted twice
+            assert a.run(op("cube", 5, "modify_dimension", {"parameter": "cube-2.depth", "value": mm(20)}))["status"] == "succeeded"
+            assert abs(a.run(op("asm", 4, "check_interference", {}))["result"]["volume_mm3"] - 500) < 1e-6
+            refused = [a.run(op("asm", 5, "sketch_circle", {"plane": "top", "diameter": mm(4)})),
+                       a.run(op("asm", 6, "add_component", {"name": "left", "part": "cube", "position": at(20)})),
+                       a.run(op("asm", 7, "add_component", {"name": "nested", "part": "asm", "position": at(0)})),
+                       a.run(op("cube", 6, "add_component", {"name": "x", "part": "cube", "position": at(0)})),
+                       a.run(op("cube", 7, "check_interference", {}))]
+            assert [(o["error"] or {}).get("code") for o in refused] == ["precondition_failed"] * 5, refused
+        path = str(tmp_path / "asm.FCStd")
+        w.save("asm", path)
+        w.load("asm", path)
+        again = w.run(op("asm", 8, "check_interference", {}))
+        assert again["status"] == "succeeded" and abs(again["result"]["volume_mm3"] - 500) < 1e-6, again
+    finally:
+        w.close()

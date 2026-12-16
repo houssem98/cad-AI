@@ -444,4 +444,21 @@ describe('executor', { timeout: 30000 }, () => {
     expect(out.record.targetDocument).toMatchObject({ id: 'doc-1', revisionBefore: 2, revisionAfter: 3 });
     expect(out.record.validationResult.inspection).not.toBeNull();
   });
+
+  it('builds an assembly of placed copies on the kernel, records each step, and measures their interference in cm too (L15 T2)', async () => {
+    const { ex } = await start(KERNEL);
+    expect((await ex.execute(EXTRUDE, { requestId: 'r1' })).status).toBe('succeeded'); // doc-1: a 40 x 20 x 10 plate
+    const at = (x: object) => ({ x, y: mm(0), z: mm(0) });
+    const asm = (o: object) => on('asm-1', o);
+    expect((await ex.execute(asm(op('a1', 'new_assembly', { name: 'pair' })), { requestId: 'r2' })).status).toBe('succeeded');
+    expect((await ex.execute(asm(op('a2', 'add_component', { name: 'left', part: 'doc-1', position: at(mm(0)) })), { requestId: 'r2' })).status).toBe('succeeded');
+    const second = await ex.execute(asm(op('a3', 'add_component', { name: 'right', part: 'doc-1', position: at({ value: 1, unit: 'cm' }) })), { requestId: 'r2' });
+    expect(second.status).toBe('succeeded');
+    expect(second.record.validationResult.inspection).toMatchObject({ valid: true, counts: { solids: 2 } });
+    const got = await ex.execute(asm(op('a4', 'check_interference', {})), { requestId: 'r2' });
+    expect(got.status).toBe('succeeded');
+    expect(got.record.executionResult.result.volume_mm3).toBeCloseTo(30 * 20 * 10, 6); // the plate moved 10 mm along its 40 mm length
+    expect((await ex.execute(asm(op('a5', 'add_component', { name: 'again', part: 'asm-1', position: at(mm(0)) })), { requestId: 'r2' })).status).toBe('failed');
+    expect((await ex.execute(asm(op('a6', 'new_assembly', { name: 'twice' })), { requestId: 'r2' })).error?.message).toMatch(/already exists/);
+  });
 });

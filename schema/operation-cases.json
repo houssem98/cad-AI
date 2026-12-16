@@ -32,6 +32,12 @@
     { "name": "awaiting approval is a status", "patch": { "status": "awaiting_approval" }, "refusedAt": null },
     { "name": "pending proposal passes", "proposal": true, "patch": {}, "refusedAt": null },
     { "name": "proposal claiming success is refused", "proposal": true, "patch": { "status": "succeeded" }, "refusedAt": "/status" },
-    { "name": "proposal carrying verification is refused", "proposal": true, "patch": { "verification": {} }, "refusedAt": "/verification" }
+    { "name": "proposal carrying verification is refused", "proposal": true, "patch": { "verification": {} }, "refusedAt": "/verification" },
+    { "name": "new_assembly with a name passes (L15 T2)", "patch": { "type": "new_assembly", "params": { "name": "shaft and bearing" } }, "refusedAt": null },
+    { "name": "add_component places a part document at a position (L15 T2)", "patch": { "type": "add_component", "params": { "name": "bearing", "part": "doc-2", "position": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 10, "unit": "mm" } } } }, "refusedAt": null },
+    { "name": "add_component without a position is refused, never guessed (L15 T2)", "patch": { "type": "add_component", "params": { "name": "bearing", "part": "doc-2" } }, "refusedAt": "/params/position" },
+    { "name": "add_component without the part document is refused (L15 T2)", "patch": { "type": "add_component", "params": { "name": "bearing", "position": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 10, "unit": "mm" } } } }, "refusedAt": "/params/part" },
+    { "name": "check_interference takes no parameters (L15 T2)", "patch": { "type": "check_interference", "params": {} }, "refusedAt": null },
+    { "name": "check_interference refuses a parameter it does not define (L15 T2)", "patch": { "type": "check_interference", "params": { "tolerance": { "value": 1, "unit": "mm" } } }, "refusedAt": "/params/tolerance" }
   ]
 }

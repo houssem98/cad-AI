@@ -8,7 +8,7 @@ from pathlib import Path
 
 import math
 
-from build123d import (Circle, Cylinder, GeomType, Plane, Polygon, Pos, Rectangle, Vector, chamfer, export_brep, export_gltf,
+from build123d import (Circle, Compound, Cylinder, GeomType, Plane, Polygon, Pos, Rectangle, Vector, chamfer, export_brep, export_gltf,
                        export_step, extrude, fillet, import_brep, import_step)
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 
@@ -137,7 +137,7 @@ class KernelAdapter(Adapter):
         self.artifact_dir = artifact_dir
 
     def capabilities(self):
-        return {"adapter": "kernel", "version": "1", "cad_version": "build123d %s" % version("build123d"), "documents": ["part"], "exports": sorted(WRITERS),
+        return {"adapter": "kernel", "version": "1", "cad_version": "build123d %s" % version("build123d"), "documents": ["part", "assembly"], "exports": sorted(WRITERS),
                 "operations": {t: "unsupported" if t == "delete_feature" else "supported" for t in TYPES}}  # deletes in FreeCAD only (L13 T4)
 
     def health(self):
@@ -180,7 +180,41 @@ class KernelAdapter(Adapter):
         return outcome("succeeded", result=result, verification=back)
 
     def _append(self, op):
-        return self._commit(op, self._history(op) + [op])
+        history = self._history(op)
+        if history[0]["type"] == "new_assembly":
+            raise PreconditionFailed("document %s is an assembly; it takes components, not %s" % (op["target"]["document"], op["type"]))
+        return self._commit(op, history + [op])
+
+    def create_assembly(self, op):
+        """new_assembly starts an empty assembly document. add_component places a copy of a part document's solid, as it is
+        now, moved by the position: the copy travels in the history, so a later change to the part leaves the assembly as built."""
+        if op["type"] == "new_assembly":
+            return self.create_part(op)
+        history, p = self._history(op), op["params"]
+        if history[0]["type"] != "new_assembly":
+            raise PreconditionFailed("document %s is a part, not an assembly" % op["target"]["document"])
+        source = self._history({"target": {"document": p["part"]}})
+        if source[0]["type"] == "new_assembly":
+            raise PreconditionFailed("component %s must be a part document, not an assembly" % p["part"])
+        if any(o["type"] == "add_component" and o["params"]["name"] == p["name"] for o in history):
+            raise PreconditionFailed("component %s already exists" % p["name"])
+        if self._build(source)[0] is None:
+            raise PreconditionFailed("part document %s has no solid" % p["part"])
+        op = {**op, "copy": source}
+        self._commit(op, history + [op])
+        part, _ = self._build(history + [op])
+        return outcome("succeeded", result={"id": op["id"], "components": len(part.solids())}, verification=_verification(part))
+
+    def check_interference(self, op):
+        """The common volume of every pair of components, measured on the kernel; a read, like inspect."""
+        history = self._history(op)
+        if history[0]["type"] != "new_assembly":
+            raise PreconditionFailed("document %s is a part, not an assembly" % op["target"]["document"])
+        part, placed = self._build(history)
+        names = list(placed)
+        pairs = [{"a": a, "b": b, "volume_mm3": (placed[a] & placed[b]).volume} for i, a in enumerate(names) for b in names[i + 1:]]
+        return outcome("succeeded", result={"id": op["id"], "pairs": pairs, "volume_mm3": sum(x["volume_mm3"] for x in pairs)},
+                       verification=_verification(part))
 
     create_sketch = create_feature = apply_material = _append
 
@@ -255,8 +289,12 @@ class KernelAdapter(Adapter):
         part, sketches, snapshots = None, {}, {}
         for o in history:
             kind, p = o["type"], o["params"]
-            if kind == "new_part":
+            if kind in ("new_part", "new_assembly"):
                 part, sketches, snapshots = None, {}, {}
+            elif kind == "add_component":  # snapshots: component name -> its placed solid
+                solid, _ = self._build(o["copy"])
+                snapshots[p["name"]] = solid.moved(Pos(*(_mm(p["position"][k]) for k in "xyz")))
+                part = Compound(children=list(snapshots.values()))
             elif kind == "import":
                 part, sketches = _read(p["artifact"]), {}
                 snapshots = {o["id"]: part}

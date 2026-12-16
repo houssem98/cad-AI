@@ -14,6 +14,9 @@ METHODS = {
     "export": "export_document",
     "import": "import_document",
     "delete_feature": "delete_feature",
+    "new_assembly": "create_assembly",
+    "add_component": "create_assembly",
+    "check_interference": "check_interference",
 }
 
 
@@ -77,6 +80,7 @@ class Adapter:
     def apply_material(self, op): raise NotImplementedError
     def create_assembly(self, op): raise NotImplementedError
     def create_drawing(self, op): raise NotImplementedError
+    def check_interference(self, op): raise NotImplementedError
     def export_document(self, op): raise NotImplementedError
     def import_document(self, op): raise NotImplementedError
     def delete_feature(self, op): raise NotImplementedError

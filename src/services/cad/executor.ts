@@ -10,7 +10,7 @@ import type { DocumentView } from '../../types/cad';
 // docs/cad-agent/architecture/EXECUTION_AND_VERIFICATION.md is the lifecycle this file implements.
 const MM: Record<string, number> = { mm: 1, cm: 10, m: 1000, in: 25.4 };
 const CONSEQUENTIAL = new Set(['modify_dimension', 'delete_feature']);
-const CREATES = new Set(['new_part', 'import']);
+const CREATES = new Set(['new_part', 'import', 'new_assembly']);
 // Once a document holds a solid, every operation must leave it exactly one valid solid (I3).
 const SOLID = ['extrude', 'cut', 'hole', 'fillet', 'chamfer', 'import'];
 const defaultDeadline = (type: string) => (type === 'import' || type === 'export' ? 120_000 : 30_000);
@@ -277,7 +277,7 @@ export class Executor {
       const checkpoint = join(this.opts.dataDir, 'checkpoints', `${row.rowId}.ckpt`);
       await this.worker.request({ kind: 'save', document: row.docId, path: checkpoint }, deadline - Date.now(), ctx.signal);
       const prev = this.store.document(row.docId);
-      const doc: Doc = { id: row.docId, kind: prev?.kind ?? 'part', adapter: manifest.adapter, revision: rev + 1, checkpoint, state: 'ok' };
+      const doc: Doc = { id: row.docId, kind: prev?.kind ?? (proposal.type === 'new_assembly' ? 'assembly' : 'part'), adapter: manifest.adapter, revision: rev + 1, checkpoint, state: 'ok' };
       const files: Artifact[] = [];
       if (proposal.type === 'export') {
         const data = readFileSync(res.result.path); // the record's hash is the executor's own, not the worker's claim
@@ -299,6 +299,8 @@ export class Executor {
 
   private unverified(p: any, docId: string, v: any, res: any): string | null {
     if (p.type === 'export' && !(res.result?.path && existsSync(res.result.path) && res.verification)) return 'the adapter reported an export with no file or no re-import measurement';
+    // An assembly holds one valid solid per component, each a placed copy of a part (L15 T2).
+    if (p.type === 'add_component') return v?.valid && v.counts?.solids === res.result?.components ? null : `after add_component ${p.id} the assembly is not ${res.result?.components} valid solids`;
     if (!SOLID.includes(p.type) && !this.store.hasSucceededType(docId, SOLID)) return null;
     if (!v?.valid) return `after ${p.type} ${p.id} the part is not a valid solid`;
     if (v.counts?.solids !== 1) return `after ${p.type} ${p.id} the part has ${v.counts?.solids} solids, not 1`;

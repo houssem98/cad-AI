@@ -71,13 +71,13 @@ def test_adapter_called_directly_with_an_operation_it_lacks_returns_unsupported(
     assert out["status"] == "unsupported" and out["error"]["code"] == "unsupported"
 
 
-class AssemblyClaimingDouble(DoubleAdapter):
+class DrawingClaimingDouble(DoubleAdapter):  # was assembly, which the cases build since L15 T2
     def capabilities(self):
-        return {**super().capabilities(), "documents": ["part", "assembly"]}
+        return {**super().capabilities(), "documents": ["part", "drawing"]}
 
 
 def test_contract_fails_a_manifest_claiming_a_document_kind_no_case_covers():
-    assert any("assembly" in p for p in check_adapter(AssemblyClaimingDouble()))
+    assert any("drawing" in p for p in check_adapter(DrawingClaimingDouble()))
 
 
 class FormatsWithoutExport(DoubleAdapter):
