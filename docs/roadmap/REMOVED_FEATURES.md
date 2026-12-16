@@ -16,7 +16,7 @@ A restored screen must pass the honesty test before it ships again: either a rec
 |---|---|---|---|---|
 | Overview | src/components/views/OverviewView.tsx | L10 T2, cad-AI 8a4ce88 | demo projects and adapters under a Demo Mode badge | a dashboard over real requests, jobs and task manifests (GET /api/requests/:id/manifest, GET /api/jobs) |
 | Text-to-CAD | src/components/views/TextToCadView.tsx | L10 T2, cad-AI 8a4ce88 | a timer that applied fixed parameters | a front for POST /api/requests, which the AI CAD Agent already runs for real (L5); FreeCAD-native in L12 |
-| Simulation Intelligence | src/components/views/SimulationIntelligenceView.tsx | L10 T2, cad-AI 8a4ce88 | a made-up stress formula and a timed fake solve | L16 FEM (FreeCAD FEM with a real solver) |
+| Simulation Intelligence | src/components/views/SimulationIntelligenceView.tsx | L10 T2, cad-AI 8a4ce88 | a made-up stress formula and a timed fake solve | L16 FEM (FreeCAD FEM with a real solver); made real in L16 T3: the screen shows only finished fem jobs, each with its record |
 | Verification Center | src/components/views/VerificationCenterView.tsx | L10 T2, cad-AI 8a4ce88 | fixed sample checks under a "Deterministic B-Rep" badge | a view over the kernel's inspection records and each task's manifest (verification, errors, recoveries) |
 | Reverse Engineering | src/components/views/ReverseEngineeringView.tsx | L10 T5a, cad-AI d2b19e7 | a fixed "99.6% in tolerance" surface fit and a button with no handler | a mesh or point-cloud import and fit; no loop plans it yet |
 | Projects | src/components/views/ProjectsView.tsx | L10 T5a, cad-AI d2b19e7 | fixed sample projects | a projects table grouping documents and tasks in the store; no loop plans it yet |
