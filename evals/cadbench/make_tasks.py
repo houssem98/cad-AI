@@ -6,6 +6,7 @@ from math import pi
 
 mm = lambda v: {"value": v, "unit": "mm"}
 pt = lambda x, y: {"x": mm(x), "y": mm(y)}
+at = lambda x, y, z: {"x": mm(x), "y": mm(y), "z": mm(z)}
 def op(i, t, **p): return {"id": i, "type": t, "params": p}
 
 def lbracket(p=""):
@@ -15,6 +16,14 @@ def lbracket(p=""):
             op(p + "o4", "sketch_rectangle", plane="top", width=mm(8), height=mm(60), center=pt(4, 30)),
             op(p + "o5", "extrude", sketch=p + "o4", depth=mm(70)),
             op(p + "o6", "hole", diameter=mm(7), through_all=True, positions=[pt(x, y) for x in (30, 55, 80) for y in (15, 45)])]
+
+def rod(d, l, name, bore=None):
+    ops = [op("o1", "new_part", name=name), op("o2", "sketch_circle", plane="top", diameter=mm(d)), op("o3", "extrude", sketch="o2", depth=mm(l))]
+    return ops + ([op("o4", "hole", diameter=mm(bore), through_all=True, positions=[pt(0, 0)])] if bore else [])
+
+def assembly(placed, check=False):  # L15 T3: each part built at the origin, then placed as a component
+    return [op("a1", "new_assembly", name="assembly")] + [op("a%d" % (i + 2), "add_component", name=n, part=n, position=at(0, 0, z)) for i, (n, z) in enumerate(placed)] \
+        + ([op("a%d" % (len(placed) + 2), "check_interference")] if check else [])
 
 def plate(l, w, t, holes=(), d=None, name="plate"):
     ops = [op("o1", "new_part", name=name), op("o2", "sketch_rectangle", plane="top", width=mm(l), height=mm(w)), op("o3", "extrude", sketch="o2", depth=mm(t))]
@@ -74,10 +83,12 @@ tasks = [
    "expect": "assembly", "checks": {"components": {
        "shaft": {"size_mm": [20, 20, 100], "volume_mm3": r(pi*10**2*100), "holes": 0, "min_faces": 3, "bbox_mm": {"min": [-10, -10, 0], "max": [10, 10, 100]}},
        "bearing": {"size_mm": [42, 42, 12], "volume_mm3": r(pi/4*(42**2 - 20**2)*12), "holes": 1, "min_faces": 4, "bbox_mm": {"min": [-21, -21, 10], "max": [21, 21, 22]}}},
-     "interference_mm3": 0}},
+     "interference_mm3": 0},
+   "reference": {"parts": {"shaft": rod(20, 100, "shaft"), "bearing": rod(42, 12, "bearing", bore=20)}, "assembly": assembly([("shaft", 0), ("bearing", 10)])}},
   {"id": "detect-interference", "category": "assembly", "task": "Detect incorrect interference",
    "request": "Make an assembly of two parts named block and pin. The block is 50 mm by 50 mm by 20 mm, centred on the Z axis, from z = 0 to z = 20 mm. The pin is a solid 10 mm diameter cylinder 30 mm long on the Z axis, from z = 10 mm to z = 40 mm. Check the two parts for interference and report the interfering volume in cubic millimetres.",
-   "expect": "report", "checks": {"interference_mm3": r(pi*25*10)}},
+   "expect": "report", "checks": {"interference_mm3": r(pi*25*10)},
+   "reference": {"parts": {"block": plate(50, 50, 20, name="block"), "pin": rod(10, 30, "pin")}, "assembly": assembly([("block", 0), ("pin", 10)], check=True)}},
 
   {"id": "recover-invalid-operation", "category": "reliability", "task": "Recover after an invalid operation",
    "start": plate(100, 60, 6),
