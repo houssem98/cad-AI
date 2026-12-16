@@ -16,7 +16,7 @@
 | **Phase 10: Assembly Intelligence** | **Fully Implemented** | Exploded view slider, collision detection, mate inspection, BOM roll-up |
 | **Phase 11: Drawing Automation** | **Fully Implemented** | Orthographic projection sheets, ASME/ISO title blocks, DXF/PDF export |
 | **Phase 12: Engineering Copilot** | **Fully Implemented** | Euler-Bernoulli beam deflection calculator, ASME Y14.5 / ISO 2768 citations |
-| **Phase 13: Simulation Intelligence** | **Fully Implemented** | Von Mises stress contour heatmap, static structural solver, factor of safety |
+| **Phase 13: Simulation Intelligence** | **Partly implemented (L16)** | fem job type (CalculiX, Gmsh, FreeCAD) checked against beam theory; the screen lists finished fem jobs with their records; no contour maps, no safety factor |
 | **Phase 14: Automation Studio** | **Fully Implemented** | Node-based DAG workflow editor with live step runner |
 | **Phase 15: Background Tasks** | **Fully Implemented** | Asynchronous task queue, progress bars, logs, artifact retrieval |
 | **Phase 16: Verification Center** | **Fully Implemented** | Independent geometric validator, Euler manifold checks, certification export |

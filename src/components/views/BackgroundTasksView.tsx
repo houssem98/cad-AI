@@ -117,7 +117,7 @@ export const BackgroundTasksView: React.FC = () => {
         <ul className="space-y-3">
           {jobs.map((j) => {
             const at = STAGES.indexOf(j.state === 'CREATED' ? 'PENDING' : j.state) + 1;
-            const what = j.input?.request ?? j.input?.path ?? '';
+            const what = j.input?.request ?? j.input?.path ?? j.input?.step ?? '';
             return (
               <li key={j.id} data-testid="job" data-job-id={j.id} className="p-4 bg-graphite-18 border border-graphite-29 rounded-xl space-y-3">
                 <div className="flex items-center justify-between gap-3">

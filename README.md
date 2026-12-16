@@ -47,7 +47,7 @@ MechForge AI is an enterprise-grade AI operating environment for mechanical engi
    - Searchable corporate standards and material property citations (ASME, ISO, MMPDS).
 
 9. **Simulation Intelligence (FEA)**:
-   - Static structural FEA solver with interactive Von Mises stress contour maps and factor of safety calculation.
+   - Finished FEM jobs (CalculiX on a Gmsh mesh in FreeCAD), each with its material, loads, supports, mesh, solver versions, assumptions and beam-theory check; no contour maps, no safety factor.
 
 10. **Automation Studio**:
     - Node-based DAG workflow orchestration for headless CAD automation pipelines.

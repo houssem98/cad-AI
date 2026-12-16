@@ -46,10 +46,11 @@ test('the default workspace claims nothing that no record backs, and labels its 
 });
 
 // Module screens whose data comes from the server or the kernel. Every other screen shows fixed data and must say so (L10 T2).
-const BACKED = ['AI CAD Agent', 'CAD Workspace', 'Drawing-to-CAD', 'Drawing Automation', 'Automation Studio', 'Background Tasks', 'Knowledge Hub'];
+const BACKED = ['AI CAD Agent', 'CAD Workspace', 'Drawing-to-CAD', 'Drawing Automation', 'Automation Studio', 'Background Tasks', 'Knowledge Hub',
+  'Simulation Intelligence'];
 // Screens of fixed samples, labelled. L10 T8 brought back the eight that T2 and T5a had deleted, at the human's request,
 // until each gets its own loop (docs/roadmap/REMOVED_FEATURES.md in the program repo).
-const LABELLED = ['Assembly Intelligence', 'Engineering Copilot', 'Overview', 'Text-to-CAD', 'Simulation Intelligence',
+const LABELLED = ['Assembly Intelligence', 'Engineering Copilot', 'Overview', 'Text-to-CAD',
   'Verification Center', 'Reverse Engineering', 'Projects', 'Integrations', 'Administration'];
 
 // One record in each backed list, so the walk reads screens that show records, not only their loading or empty states (L10 T6 C8).
@@ -59,8 +60,23 @@ async function seed(page: Page) {
   await list('**/api/workflows', [{ id: 'plate', name: 'Plate', version: 1, params: [{ name: 'length', unit: 'mm', default: 100 }],
     steps: [{ id: 'p', type: 'new_part', params: { name: 'plate' } }] }]);
   await list('**/api/jobs', [{ id: 'seed-1', type: 'text2cad', input: { request: 'Plate 100 x 60 x 5 mm' }, state: 'RUNNING', result: null, error: null,
-    createdAt: new Date().toISOString() }]);
+    createdAt: new Date().toISOString() }, FEM_DONE, FEM_FAILED]);
 }
+
+// L16 T3: a FEM job as the fem job type finishes one (L16 T2's cantilever, trimmed), and one it refused.
+const row = (size_mm: number, nodes: number, tetra: number, q: number, tip: number, s: number) => ({ size_mm, nodes, tetra, order: 2, quality: { min: q, mean: 0.78 },
+  solved: true, tip_deflection_mm: tip, mid_span_stress_MPa: [{ side: 'z-min', value: -s }, { side: 'z-max', value: s }] });
+const FEM_DONE = { id: 'seed-fem', type: 'fem', input: { step: 'beam.step' }, state: 'COMPLETED', error: null, createdAt: new Date().toISOString(), result: {
+  units: { length: 'mm', force: 'N', stress: 'MPa' }, material: { name: 'steel', E_MPa: 210000, nu: 0.3 },
+  constraints: [{ type: 'fixed', side: 'x-min', faces: ['Face1'] }], loads: [{ type: 'force', side: 'x-max', N: 100, direction: '-z', faces: ['Face2'] }],
+  mesh: [row(4, 2356, 1131, 0.392, 0.190294, 30.003), row(2.5, 6581, 3564, 0.393, 0.190424, 30.0), row(1.5, 25651, 15543, 0.338, 0.190557, 30.0)],
+  solver: { name: 'CalculiX', version: '2.22', mesher: 'Gmsh 4.15.0', cad: 'FreeCAD 1.1.4' },
+  assumptions: ['linear elastic material, small displacements, static load', 'no safety factor is applied: the stresses are as computed'],
+  analytic: { case: 'cantilever', tip_deflection_mm: 0.190476, mid_span_stress_MPa: 30, formulas: ['tip deflection = F·L³/(3·E·I)'], deflection_error_pct: 0.04,
+    stress_error_pct: [0, 0], within: true },
+  convergence: { solved: [true, true, true], deflection_change_pct: 0.07 }, artifact: { kind: 'frd', path: 'x.frd', sha256: 'a', bytes: 1 } } };
+const FEM_FAILED = { id: 'seed-fem-failed', type: 'fem', input: { step: 'beam.step' }, state: 'FAILED', createdAt: new Date().toISOString(),
+  result: { ...FEM_DONE.result, material: { name: 'unchecked alloy', E_MPa: 1, nu: 0.3 } }, error: { code: 'verification_failed', message: 'no' } };
 
 test('every module screen claims nothing that no record backs, and a screen of fixed samples says so', async ({ page }) => {
   await seed(page);
@@ -74,6 +90,14 @@ test('every module screen claims nothing that no record backs, and a screen of f
     await noClaims(page, name, expect.soft);
     if (!BACKED.includes(name)) await expect.soft(page.locator('main').getByTestId('demo-label'), `${name} shows fixed data with no demo label`).toBeVisible();
   }
+  // L16 T3: the simulation screen shows a finished FEM job with what it rests on, never a job that failed, and no formula of its own.
+  await nav.getByRole('button', { name: 'Simulation Intelligence', exact: true }).click();
+  const sim = page.locator('main');
+  await expect(sim.getByTestId('fem-result')).toHaveCount(1);
+  for (const t of ['steel', 'E 210000 MPa', 'ν 0.3', '100 N', 'x-min', 'CalculiX 2.22', 'Gmsh 4.15.0', '0.190557 mm', '0.190476 mm', '+0.04 %', '0.07 %',
+    'no safety factor is applied: the stresses are as computed', 'F·L³/(3·E·I)']) await expect(sim.getByText(t, { exact: false }).first(), t).toBeVisible();
+  await expect(sim.getByText('unchecked alloy')).toHaveCount(0);
+  await expect(sim.getByText(/Factor of Safety|Von Mises|Re-Run FEA|Code_Aster/)).toHaveCount(0);
   // At the default inputs (3500 N, 80 mm, 50 × 10 mm) the tip deflects 2.08 mm, more than L/200 = 0.4 mm.
   await nav.getByRole('button', { name: 'Engineering Copilot', exact: true }).click();
   await expect(page.getByText('Exceeds L/200 limit')).toBeVisible();

@@ -287,12 +287,7 @@ export default function App() {
           {currentModule === 'engineering-copilot' && <EngineeringCopilotView />}
 
           {/* SIMULATION INTELLIGENCE */}
-          {currentModule === 'simulation-intelligence' && (
-            <SimulationIntelligenceView
-              parameters={parameters}
-              onNavigateToAgent={() => setCurrentModule('ai-cad-agent')}
-            />
-          )}
+          {currentModule === 'simulation-intelligence' && <SimulationIntelligenceView />}
 
           {/* AUTOMATION STUDIO */}
           {currentModule === 'automation-studio' && <AutomationStudioView />}
