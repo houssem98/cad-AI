@@ -17,7 +17,7 @@ try {
   const out = await handlers[job.type](JSON.parse(job.input_json), { jobId: id, dir: join(dirname(dbPath), 'jobs', id) });
   move(db, id, 'VERIFYING', ['RUNNING']);
   // COMPLETED needs the handler's verdict and its artifact on disk with the sha256 it recorded (P9, council C6 and C20).
-  const step = out?.result?.step;
+  const step = out?.result?.step ?? out?.result?.artifact; // a FEM job's artifact is its result file (L16 T2)
   let kept = false;
   try { kept = Boolean(step?.path) && createHash('sha256').update(readFileSync(step.path)).digest('hex') === step.sha256; } catch { /* no file */ }
   if (out?.verified && kept) move(db, id, 'COMPLETED', ['VERIFYING'], { finished_at: iso(), result_json: JSON.stringify(out.result) });

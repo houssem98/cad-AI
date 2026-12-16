@@ -1,6 +1,9 @@
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { engineConfig, Executor, type ExecutorOptions, type Outcome } from '../cad/executor';
 import { text2cad, type Text2CadResult } from '../agent/text2cad';
 
@@ -94,5 +97,36 @@ const step2cadJob: Handler = async (input, ctx) => {
   }
 };
 
+// L16 T2: a FEM result is reported only with every input it rests on, and only when beam theory agrees with it at the finest
+// mesh (deflection within 5 %, bending stress at mid-span within 10 %) and the two finest meshes agree on the deflection within
+// 2 %: the deciding rule of docs/loops/L16_FEM.md. worker/fem.py refuses a setup beam theory does not cover before solving.
+const RECORDED = ['units', 'material', 'constraints', 'loads', 'mesh', 'solver', 'assumptions', 'analytic', 'artifact'];
+export function femVerdict(r: any) {
+  const missing = RECORDED.filter((k) => r[k] == null);
+  if (missing.length) return { verified: false, result: null, error: { code: 'verification_failed', message: `the FEM result has no ${missing.join(', ')}` } };
+  const finest = r.mesh.at(-1), next = r.mesh.at(-2), a = r.analytic;
+  const solved = r.mesh.map((m: any) => m.solved === true);
+  const deflection_error_pct = 100 * (finest.tip_deflection_mm / a.tip_deflection_mm - 1);
+  const stress_error_pct = (finest.mid_span_stress_MPa ?? []).map((s: any) => 100 * (Math.abs(s.value) / a.mid_span_stress_MPa - 1));
+  const deflection_change_pct = 100 * Math.abs(finest.tip_deflection_mm - next.tip_deflection_mm) / Math.abs(finest.tip_deflection_mm);
+  const within = solved.every(Boolean) && Math.abs(deflection_error_pct) < 5 && stress_error_pct.length === 2
+    && stress_error_pct.every((e: number) => Math.abs(e) < 10) && deflection_change_pct < 2;
+  const result = { ...r, analytic: { ...a, deflection_error_pct, stress_error_pct, within }, convergence: { solved, deflection_change_pct } };
+  return within ? { verified: true, result }
+    : { verified: false, result, error: { code: 'verification_failed', message: 'the solve does not agree with beam theory, or the two finest meshes disagree' } };
+}
+
+const FEM = fileURLToPath(new URL('../../../worker/fem.py', import.meta.url));
+const femJob: Handler = async (input, ctx) => {
+  const python = process.env.FREECAD_PYTHON;
+  if (!python) return { verified: false, result: null, error: { code: 'precondition_failed', message: "a FEM job runs in FreeCAD's Python: set FREECAD_PYTHON to FreeCAD's bundled python.exe" } };
+  mkdirSync(ctx.dir, { recursive: true });
+  const spec = join(ctx.dir, 'fem-input.json'), out = join(ctx.dir, 'fem-result.json');
+  writeFileSync(spec, JSON.stringify(input ?? null));
+  await promisify(execFile)(python, [FEM, spec, out, ctx.dir], { timeout: 900_000, maxBuffer: 64 << 20 });
+  const r = JSON.parse(readFileSync(out, 'utf8'));
+  return r.error ? { verified: false, result: null, error: r.error } : femVerdict(r);
+};
+
 // Production job types, each run by jobWorker in its own process.
-export const handlers: Record<string, Handler> = { text2cad: text2cadJob, step2cad: step2cadJob };
+export const handlers: Record<string, Handler> = { text2cad: text2cadJob, step2cad: step2cadJob, fem: femJob };
