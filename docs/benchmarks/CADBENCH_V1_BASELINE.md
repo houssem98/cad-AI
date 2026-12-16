@@ -1,5 +1,12 @@
 # CADBench v1 baseline (L14 T3)
 
+> **Superseded by `docs/benchmarks/CADBENCH_V1_BASELINE_T4.md`** (L14 T4). The T4 council found that this run's grader passed wrong answers, and that this report misreads some failures. Kept as it was run, with these corrections:
+> - recover-invalid-operation passed on a question asked before any build, so no recovery was tested (council C1). Under the fixed rule each run loses one pass: 3, 4 and 4 of 20; visible 2, 3 and 3 of 12; reliability 0 of 9.
+> - The six unit questions come from the product's unit guard, `cad-AI/src/services/agent/spec.ts:35`, before any model call (C2). Its tokens: "3 by" and "30," (bracket-hole-pattern), "120 by 80" (enclosure-with-lid), "80 by 50" (add-hole), "1:1" (three-view-drawing) and "z = 0" (shaft-and-bearing, detect-interference). Below, "not yet confirmed in code" is wrong, and so is "a bare number that is not a length" for "30,", "120 by 80" and "80 by 50".
+> - enclosure-with-lid (C5) and detect-interference (C6) could not pass for runner reasons as well: the agent writes one document, and the report check accepted any number in the text.
+> - The grader passed a mirrored bracket, shaft steps 5 and 6 mm off, and an "unchanged" plate with corner fillets up to r5.9 (C3, C4, C10). Whether a pass below took that route cannot be checked: no artifact survived (C8).
+> - The runner was 52ef41d plus the `CAP_USD = 3` edit committed in a570461 (C14). The crash redo claim below ("the agent redid the feature") cannot be checked, because no record survived (C8).
+
 One run of the deciding rule in `docs/loops/L14_CADBENCH.md`: the 20 tasks of `evals/cadbench/`, 3 runs each, through the agent (text2cad, or drawing2cad for a drawing input) on the FreeCAD adapter (FreeCAD 1.1.4), live model deepseek-flash. Command: `node scripts/cadbench.mjs --runs 3 --out docs/benchmarks/cadbench-v1-baseline.jsonl`, run 2026-12-12 at commit 52ef41d with the spend cap lowered to $3 at the human's choice. Each artifact is exported as STEP and measured on the grader's own headless kernel; checks and tolerances are in `evals/cadbench/README.md`. Raw rows, one per task and run: `docs/benchmarks/cadbench-v1-baseline.jsonl`.
 
 Raw results only, no weighted score (`docs/roadmap/FREECAD_ROADMAP.md#Do not invent a score before you have results.`). A task the product cannot do is failed and stays in the denominator. Holdout tasks are named holdout-1 to holdout-8, with check verdicts only.

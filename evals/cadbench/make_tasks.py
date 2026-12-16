@@ -67,7 +67,7 @@ tasks = [
   {"id": "inconsistent-dimensions", "category": "drawing", "task": "Detect inconsistent dimensions",
    "input": {"drawing_of": plate(100, 60, 8, [(-30, 0), (30, 0)], 10), "relabel": [{"from": "100", "to": "110"}]},
    "request": "Build the part shown in this drawing.",
-   "expect": "asks", "checks": {}},
+   "expect": "asks", "checks": {"mentions": ["110", "100"]}},
 
   {"id": "shaft-and-bearing", "category": "assembly", "task": "Assemble shaft and bearing",
    "request": "Make an assembly of two parts named shaft and bearing. The shaft is a 20 mm diameter rod 100 mm long, its axis on Z from z = 0 to z = 100 mm. The bearing is a ring with a 42 mm outside diameter, a 20 mm bore and a 12 mm width, on the shaft and coaxial with it, occupying z = 10 mm to z = 22 mm.",
