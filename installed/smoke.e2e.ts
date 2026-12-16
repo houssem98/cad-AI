@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 // L8 T4: installs the NSIS build silently into a fresh folder, launches the installed app, builds a part through its own
 // server and kernel, and checks what an install must not do; then uninstalls and checks nothing is left. Python with
@@ -43,6 +43,12 @@ test('the installer installs an app that builds a part over its own local server
     expect(files(join(packaged, 'src')).filter((f) => /\.test\.tsx?$/.test(f)), 'a test file ships in the installer (L12 T0)').toEqual([]);
     const keyed = files(packaged).filter((f) => !f.includes(`${join('app', 'node_modules')}`) && KEY.test(readFileSync(f, 'latin1')));
     expect(keyed, 'a key shape in the installed files (council X13)').toEqual([]);
+
+    // The one-click installer starts the app itself as it finishes, through explorer, so with none of this test's env. That copy
+    // holds the single-instance lock and the launch below would quit at once, a race the test lost more often under load (L15 T1).
+    for (let i = 0; i < 20 && !running(); i++) await new Promise((r) => setTimeout(r, 500));
+    execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process cad-AI -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*\\${basename(dir)}\\cad-AI.exe' } | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0`]);
+    expect(await stops(), 'the copy the installer started is still running').toBe(true);
 
     app = await electron.launch({ executablePath: exe, env: env as Record<string, string> });
     expect(await app.evaluate(({ app: a }) => a.getPath('userData'))).toMatch(/[\\/]cad-AI$/); // council X15
