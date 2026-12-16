@@ -106,3 +106,46 @@ describe('verify and recover on recorded responses', { timeout: 180000 }, () => 
     for (const t of texts) expect(out.report.text).not.toContain(t);
   });
 });
+
+// L15 T3: an assembly request on a scripted model: its own tools, each part in its own document, and a "done" that waits for
+// the interference the request asks about.
+describe('the agent builds an assembly request', { timeout: 180000 }, () => {
+  const mm = (v: number) => ({ value: v, unit: 'mm' });
+  const at = (z: number) => ({ x: mm(0), y: mm(0), z: mm(z) });
+  const BLOCK_PIN = 'Make an assembly of two parts named block and pin. The block is 50 mm by 50 mm by 20 mm, centred on the Z axis, from z = 0 to z = 20 mm. The pin is a solid 10 mm diameter cylinder 30 mm long on the Z axis, from z = 10 mm to z = 40 mm. Check the two parts for interference and report the interfering volume in cubic millimetres.';
+  const call = (name: string, document: string, id: string, params: object) => [name, JSON.stringify({ id, document, params })];
+  const parts = [
+    call('new_part', 'block', 'b1', { name: 'block' }), call('sketch_rectangle', 'block', 'b2', { plane: 'top', width: mm(50), height: mm(50) }), call('extrude', 'block', 'b3', { sketch: 'b2', depth: mm(20) }),
+    call('new_part', 'pin', 'p1', { name: 'pin' }), call('sketch_circle', 'pin', 'p2', { plane: 'top', diameter: mm(10) }), call('extrude', 'pin', 'p3', { sketch: 'p2', depth: mm(30) }),
+    call('new_assembly', 'assembly', 'a1', { name: 'block and pin' }), call('add_component', 'assembly', 'a2', { name: 'block', part: 'block', position: at(0) }),
+    call('add_component', 'assembly', 'a3', { name: 'pin', part: 'pin', position: at(10) })];
+  const script = (turns: string[][], seen: any[]): Complete => {
+    let n = 0;
+    return async (r) => {
+      seen.push(r);
+      const usage = { prompt_tokens: 0, completion_tokens: 0 }, t = turns[n++];
+      return t ? { text: '', toolCalls: [{ id: `t${n}`, name: t[0], arguments: t[1] }], usage } : { text: 'Done.', toolCalls: [], usage };
+    };
+  };
+
+  it('builds each part in its own document, places them, and reports the interference the application measured', async () => {
+    ex = await open(['--adapter', 'kernel']);
+    const seen: any[] = [];
+    const out = await text2cad(BLOCK_PIN, { executor: ex, document: 'job', requestId: 'r1', complete: script([...parts, call('check_interference', 'assembly', 'a4', {})], seen) });
+    expect(out.kind, JSON.stringify(out)).toBe('assembly');
+    expect(seen.some((r) => r.json)).toBe(false); // no part spec is asked for
+    expect(seen[0].tools.map((t: any) => t.function.name)).toEqual(expect.arrayContaining(['new_assembly', 'add_component', 'check_interference']));
+    expect(seen[0].tools.every((t: any) => t.function.parameters.required.includes('document'))).toBe(true);
+    if (out.kind === 'assembly') expect(out.report.text).toMatch(/the kernel measures an assembly of 2 valid solids\. the kernel measures 785\.398 mm3 of interference\./);
+    expect(['job-block', 'job-pin', 'job'].map((d) => ex.store.document(d)?.kind)).toEqual(['part', 'part', 'assembly']);
+  });
+
+  it('fails a done before the interference the request asks about is measured, and asks for a unit before any call', async () => {
+    ex = await open(['--adapter', 'kernel']);
+    const out = await text2cad(BLOCK_PIN, { executor: ex, document: 'job', requestId: 'r1', complete: script(parts, []) });
+    expect(out.kind, JSON.stringify(out)).toBe('failed');
+    if (out.kind === 'failed') expect(out.message).toMatch(/no check_interference has run since the last component/);
+    const never: Complete = async () => { throw new Error('the model was called'); };
+    expect((await text2cad('Make an assembly of a 20 mm rod 100 long and a ring.', { executor: ex, document: 'other', requestId: 'r2', complete: never })).kind).toBe('asks');
+  });
+});

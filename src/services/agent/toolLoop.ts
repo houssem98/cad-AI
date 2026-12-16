@@ -12,25 +12,29 @@ const inline = (n: any): any =>
 
 // The agent's tools are the schema as L5 signed it off: a sketch offset (added for STEP-to-CAD, L6 T3) is not offered, which
 // also keeps every recorded request byte for byte the same (human decision, L6 T3); nor, by the same rule, is the native
-// FreeCAD export format (added for L11 T6), nor a modify_dimension value that is not a length (widened for L13 T2), nor
+// FreeCAD export format (added for L11 T6), nor export's component (added for L15 T3), nor a modify_dimension value that is not a length (widened for L13 T2), nor
 // delete_feature (added for L13 T4).
 const AGENT_PARAMS = (params: any) => {
-  const { offset, ...properties } = params.properties;
+  const { offset, component, ...properties } = params.properties;
   const fcstd = properties.format?.enum.includes('fcstd');
   if (fcstd) properties.format = { ...properties.format, enum: properties.format.enum.filter((f: string) => f !== 'fcstd') };
   const modify = Object.hasOwn(properties, 'parameter');
   if (modify) properties.value = inline(defs.length);
-  return offset || fcstd || modify ? { ...params, properties } : params;
+  return offset || component || fcstd || modify ? { ...params, properties } : params;
 };
 
-// One tool per operation type, its parameters the schema's own params for that type.
-export const NOT_OFFERED = ['delete_feature', 'new_assembly', 'add_component', 'check_interference'];
-// Not offered: delete_feature (L13 T5), and the assembly kinds until the agent can target more than one document (L15 T3).
-export const TOOLS = schema.properties.type.enum.filter((name) => !NOT_OFFERED.includes(name)).map((name) => ({
+// One tool per operation type, its parameters the schema's own params for that type; extra adds arguments beside id and params.
+const tool = (name: string, extra: Record<string, any> = {}) => ({
   type: 'function',
-  function: { name, parameters: { type: 'object', additionalProperties: false, required: ['id', 'params'],
-    properties: { id: { type: 'string', description: 'a new id for this operation' }, params: AGENT_PARAMS(inline(defs.params[name])) } } },
-}));
+  function: { name, parameters: { type: 'object', additionalProperties: false, required: ['id', 'params', ...Object.keys(extra)],
+    properties: { id: { type: 'string', description: 'a new id for this operation' }, ...extra, params: AGENT_PARAMS(inline(defs.params[name])) } } },
+});
+export const ASSEMBLY_KINDS = ['new_assembly', 'add_component', 'check_interference'];
+export const NOT_OFFERED = ['delete_feature', ...ASSEMBLY_KINDS];
+// Not offered: delete_feature (L13 T5); the assembly kinds only to an assembly request, whose tools each name their document (L15 T3).
+export const TOOLS = schema.properties.type.enum.filter((name) => !NOT_OFFERED.includes(name)).map((name) => tool(name));
+export const ASSEMBLY_TOOLS = schema.properties.type.enum.filter((name) => name !== 'delete_feature').map((name) =>
+  tool(name, { document: { type: 'string', description: 'the document this operation is on: a part\'s name, or "assembly"' } }));
 
 export const TOOL_PROMPT = `You build one part in a CAD kernel by calling tools. Each tool is one operation; the kernel's inspection after it comes back to you.
 Lengths are {"value": <number>, "unit": "mm" | "cm" | "m" | "in"}. Sketches lie on a plane through the origin: "top" is XY, "front" is XZ, "right" is YZ.
@@ -38,6 +42,16 @@ extrude and cut take a sketch id. Holes are drilled along Z from the top of the 
 call inspect first, which lists the solid's edges with their name, type, centre and direction, and take the names from that list.
 A hexagon's across-flats size is the distance between two opposite sides; its corners lie across_flats / √3 from its centre.
 A document starts with new_part. Give every operation a new id. If an operation is refused or fails, read its error and correct it.
+When the request is done, reply with one line and call no tool.`;
+
+export const ASSEMBLY_PROMPT = `You build an assembly of parts in a CAD application by calling tools. Each tool is one operation on the document its "document" argument names:
+a part's name, or "assembly". The application's inspection after each operation comes back to you.
+Build each part in its own document, starting with new_part, at the origin. Then call new_assembly on "assembly", and add_component on "assembly" once
+per part: "name" is the component's name, "part" the part's document, and "position" moves the part's origin there.
+Lengths are {"value": <number>, "unit": "mm" | "cm" | "m" | "in"}. Sketches lie on a plane through the origin: "top" is XY, "front" is XZ, "right" is YZ,
+centred on the origin unless given a center. extrude and cut take a sketch id; an extrude of a "top" sketch grows along +Z from z = 0.
+Holes are drilled along Z from the top of the part at XY positions. If the request asks about interference, call check_interference on "assembly" after the last component.
+Give every operation a new id. If an operation is refused or fails, read its error and correct it.
 When the request is done, reply with one line and call no tool.`;
 
 // A failed operation, or a "done" that verify rejects, is a failure; the model replans after each, and the third ends the request.
@@ -51,6 +65,8 @@ export interface LoopResult {
 export interface LoopContext {
   complete: Complete; executor: Executor; document: string; requestId: string; signal?: AbortSignal; maxTurns?: number;
   verify?: () => Promise<string | null>; // the kernel's objection to a "done", or null
+  prompt?: string; tools?: any[]; agent?: true | 'assembly'; // an assembly request's prompt and tools (L15 T3)
+  route?: (name: string, args: any) => { document: string; params: any }; // the document a call is on, and its params as the executor takes them
   onEvent?: (type: 'plan' | 'operation' | 'record', data: object) => void; // the live progress the chat panel streams
 }
 
@@ -58,9 +74,10 @@ export interface LoopContext {
 async function run(call: ToolCall, ctx: LoopContext): Promise<Step> {
   let args: any = null;
   try { args = JSON.parse(call.arguments || '{}'); } catch { /* refused below as params null */ }
-  const proposal = { id: args?.id ?? '', target: { document: ctx.document }, type: call.name, params: args?.params ?? null,
+  const { document, params } = ctx.route ? ctx.route(call.name, args) : { document: ctx.document, params: args?.params ?? null };
+  const proposal = { id: args?.id ?? '', target: { document }, type: call.name, params,
     preconditions: [], status: 'pending', result: null, verification: null, error: null };
-  const out = await ctx.executor.execute(proposal, { requestId: ctx.requestId, signal: ctx.signal, agent: true });
+  const out = await ctx.executor.execute(proposal, { requestId: ctx.requestId, signal: ctx.signal, agent: ctx.agent ?? true });
   return { call, operationId: out.operationId,
     outcome: { status: out.status, error: out.record?.errorDetails ?? out.error ?? null, inspection: out.record?.validationResult?.inspection ?? null,
       ...(call.name === 'inspect' && { edges: out.record?.executionResult?.result?.edges }) } }; // the record keeps the adapter's answer under result
@@ -69,7 +86,7 @@ async function run(call: ToolCall, ctx: LoopContext): Promise<Step> {
 export async function runToolLoop(task: string, ctx: LoopContext): Promise<LoopResult> {
   // The document's name stays out of the conversation (the loop targets it), so a request replays the same for any document.
   const exists = ctx.executor.store.document(ctx.document) ? 'The document exists' : 'The document does not exist yet';
-  const messages: any[] = [{ role: 'system', content: TOOL_PROMPT }, { role: 'user', content: `${exists}.\n${task}` }];
+  const messages: any[] = [{ role: 'system', content: ctx.prompt ?? TOOL_PROMPT }, { role: 'user', content: `${exists}.\n${task}` }];
   const steps: Step[] = [];
   let failures = 0;
   const end = (status: LoopResult['status'], more: Partial<LoopResult> = {}): LoopResult => ({ status, steps, failures, ...more });
@@ -77,7 +94,7 @@ export async function runToolLoop(task: string, ctx: LoopContext): Promise<LoopR
     if (ctx.signal?.aborted) return end('cancelled');
     let reply;
     try {
-      reply = await ctx.complete({ messages, tools: TOOLS, maxTokens: 800, signal: ctx.signal });
+      reply = await ctx.complete({ messages, tools: ctx.tools ?? TOOLS, maxTokens: 800, signal: ctx.signal });
     } catch (e) {
       if (ctx.signal?.aborted) return end('cancelled');
       throw e;

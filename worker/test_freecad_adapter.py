@@ -599,3 +599,32 @@ def test_an_assembly_measures_the_interference_the_kernel_measures_and_keeps_its
         assert again["status"] == "succeeded" and abs(again["result"]["volume_mm3"] - 500) < 1e-6, again
     finally:
         w.close()
+
+
+def test_components_that_only_touch_have_no_interference_on_either_adapter(tmp_path):
+    """A 20 mm rod through a ring with a 20 mm bore, their cylinders coincident: nothing in common, by hand 0 mm3, on FreeCAD and on
+    the kernel, whose empty intersection of imported solids is no shape at all (found by the CADBench self-check, L15 T3)."""
+    at = lambda z: {"x": mm(0), "y": mm(0), "z": mm(z)}
+    w = WorkerProxy(freecad_python(), str(tmp_path))
+    try:
+        for a in (w, KernelAdapter(artifact_dir=str(tmp_path))):
+            build(a, "rod", [("sketch_circle", {"plane": "top", "diameter": mm(20)}), ("extrude", {"depth": mm(100)})])
+            build(a, "ring", [("sketch_circle", {"plane": "top", "diameter": mm(42)}), ("extrude", {"depth": mm(12)}),
+                              ("hole", {"diameter": mm(20), "through_all": True, "positions": [{"x": mm(0), "y": mm(0)}]})])
+            outs = [a.run(op("fit", 0, "new_assembly", {"name": "fit"})),
+                    a.run(op("fit", 1, "add_component", {"name": "rod", "part": "rod", "position": at(0)})),
+                    a.run(op("fit", 2, "add_component", {"name": "ring", "part": "ring", "position": at(10)})),
+                    a.run(op("fit", 3, "check_interference", {}))]
+            assert [o["status"] for o in outs] == ["succeeded"] * 4, outs
+            assert abs(outs[3]["result"]["volume_mm3"]) < 0.01, outs[3]
+            # the same two parts read back from STEP, as the CADBench grader measures them
+            files = [a.run(op(d, 10, "export", {"format": "step"}))["result"]["path"] for d in ("rod", "ring")]
+            outs = [a.run(op(d, 0, "import", {"artifact": f})) for d, f in zip(("rod2", "ring2"), files)]
+            outs += [a.run(op("fit2", 0, "new_assembly", {"name": "fit2"})),
+                     a.run(op("fit2", 1, "add_component", {"name": "rod", "part": "rod2", "position": at(0)})),
+                     a.run(op("fit2", 2, "add_component", {"name": "ring", "part": "ring2", "position": at(10)})),
+                     a.run(op("fit2", 3, "check_interference", {}))]
+            assert [o["status"] for o in outs] == ["succeeded"] * 6, outs
+            assert abs(outs[5]["result"]["volume_mm3"]) < 0.01, outs[5]
+    finally:
+        w.close()

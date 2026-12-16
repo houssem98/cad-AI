@@ -19,6 +19,14 @@ describe('operation schema', () => {
     expect(validateProposal(op)).toEqual([]);
   });
 
+  it('takes the assembly kinds from an assembly request\'s agent only, and an export component from no agent (L15 T3)', () => {
+    const asm = { ...structuredClone(fixtures.base), type: 'check_interference', params: {} };
+    expect(validateProposal(asm, 'assembly')).toEqual([]);
+    const one = { ...structuredClone(fixtures.base), type: 'export', params: { format: 'step', component: 'shaft' } };
+    for (const agent of [true, 'assembly'] as const) expect(validateProposal(one, agent).map((e) => e.path)).toContain('/params/component');
+    expect(validateProposal(one)).toEqual([]);
+  });
+
   it('refuses the assembly kinds from the agent, whose tools do not offer them yet, and not from other callers (L15 T2)', () => {
     const op = { ...structuredClone(fixtures.base), type: 'check_interference', params: {} };
     expect(validateProposal(op, true).map((e) => e.path)).toContain('/type');

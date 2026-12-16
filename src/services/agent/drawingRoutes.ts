@@ -34,7 +34,7 @@ export function drawingRoutes(executor: Executor, complete: Complete, dataDir: s
       writeFileSync(path, Buffer.from(base64, 'base64'));
       const out = await drawing2cad(path, { executor, document, requestId, complete });
       const outcome = out.kind === 'part' ? (out.report.unresolved.length ? 'incomplete' : 'succeeded') : out.kind;
-      executor.store.task(requestId, { outcome, error: out.kind === 'part' || out.kind === 'asks' ? undefined : out.message });
+      executor.store.task(requestId, { outcome, error: 'message' in out ? out.message : undefined });
       res.json(out);
     } catch (e) {
       // A model or kernel error ends this request, never the server (council V2), and the result names what it left (round 3, W2).

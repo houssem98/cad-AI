@@ -60,9 +60,9 @@ export function agentRoutes(executor: Executor, complete: Complete, opts: { appr
         executor.store.task(run.id, { outcome: 'asks' });
         emit(run, 'question', { question: out.question, missing: out.missing });
       } else {
-        const status = out.kind === 'part' ? (out.report.unresolved.length ? 'incomplete' : 'succeeded') : out.kind;
+        const status = out.kind === 'part' || out.kind === 'assembly' ? (out.report.unresolved.length ? 'incomplete' : 'succeeded') : out.kind;
         // Before done, so a client that reads the manifest on done sees it.
-        executor.store.task(run.id, { outcome: status, error: out.kind === 'part' ? undefined : out.message });
+        executor.store.task(run.id, { outcome: status, error: out.kind === 'part' || out.kind === 'assembly' ? undefined : out.message });
         emit(run, 'done', { status, document: run.document, report: out.report });
       }
     } catch (e) {

@@ -42,6 +42,15 @@ describe('spec extraction on recorded responses', () => {
       await expect(extractSpec(request, never), request).rejects.toThrow('the model was called');
   });
 
+  // L15 T3: zero is zero in every unit, so "from z = 0 to z = 100 mm" states its unit; any other bare number still asks.
+  it('reads a bare zero as stated, and still asks for any other bare number (L15 T3)', async () => {
+    const never: typeof complete = async () => { throw new Error('the model was called'); };
+    for (const request of ['Plate 100 mm by 60 mm by 0.5.', 'A rod from z = 0 to z = 10.', 'A 20 mm rod from z = 0 to z = 100 mm with a 05 hole.'])
+      expect((await extractSpec(request, never)).kind, request).toBe('asks');
+    for (const request of ['A shaft 20 mm in diameter on the Z axis from z = 0 to z = 100 mm.', 'A 10 mm cube offset 0.0 from the origin.'])
+      await expect(extractSpec(request, never), request).rejects.toThrow('the model was called');
+  });
+
   it('names the drafting conventions it relied on (council C8)', async () => {
     const r = await extractSpec('Disk 60 mm in diameter and 5 mm thick with four 5 mm holes on a 40 mm bolt circle.', complete);
     expect(r.kind, JSON.stringify(r)).toBe('spec');

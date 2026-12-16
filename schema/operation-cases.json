@@ -38,6 +38,8 @@
     { "name": "add_component without a position is refused, never guessed (L15 T2)", "patch": { "type": "add_component", "params": { "name": "bearing", "part": "doc-2" } }, "refusedAt": "/params/position" },
     { "name": "add_component without the part document is refused (L15 T2)", "patch": { "type": "add_component", "params": { "name": "bearing", "position": { "x": { "value": 0, "unit": "mm" }, "y": { "value": 0, "unit": "mm" }, "z": { "value": 10, "unit": "mm" } } } }, "refusedAt": "/params/part" },
     { "name": "check_interference takes no parameters (L15 T2)", "patch": { "type": "check_interference", "params": {} }, "refusedAt": null },
-    { "name": "check_interference refuses a parameter it does not define (L15 T2)", "patch": { "type": "check_interference", "params": { "tolerance": { "value": 1, "unit": "mm" } } }, "refusedAt": "/params/tolerance" }
+    { "name": "check_interference refuses a parameter it does not define (L15 T2)", "patch": { "type": "check_interference", "params": { "tolerance": { "value": 1, "unit": "mm" } } }, "refusedAt": "/params/tolerance" },
+    { "name": "export takes one named component of an assembly (L15 T3)", "patch": { "type": "export", "params": { "format": "step", "component": "shaft" } }, "refusedAt": null },
+    { "name": "export refuses an empty component name (L15 T3)", "patch": { "type": "export", "params": { "format": "step", "component": "" } }, "refusedAt": "/params/component" }
   ]
 }

@@ -412,7 +412,10 @@ class FreeCADAdapter(Adapter):
 
     def export_document(self, op):
         d = self._doc(op)
-        shape = self._shape(d)
+        name = op["params"].get("component")
+        shape = self._shape(d) if name is None else dict(self._components(d)).get(name) if d["body"] is None else None
+        if name is not None and shape is None:  # one component of an assembly, where it is placed (L15 T3)
+            raise PreconditionFailed("document %s has no component %s" % (op["target"]["document"], name))
         if shape is None:
             raise PreconditionFailed("the document has no solid to export")
         if not self.artifact_dir:

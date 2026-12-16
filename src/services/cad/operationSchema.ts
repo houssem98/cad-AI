@@ -56,14 +56,16 @@ export function validateParameter(type: string, name: string, value: unknown): S
 
 // agent: the operation came from the model, whose tools are the schema as L5 signed it off, without the sketch offset that
 // L6 T3 added for STEP-to-CAD; an offset it sends anyway is refused (council C26).
-export function validateProposal(op: unknown, agent = false): SchemaError[] {
+// agent 'assembly': an assembly request's tools, which add the assembly kinds (L15 T3).
+export function validateProposal(op: unknown, agent: boolean | 'assembly' = false): SchemaError[] {
   const errs = validateOperation(op);
   const o = op as Node;
   if (agent && typeOf(o?.params) === 'object' && Object.hasOwn(o.params, 'offset')) errs.push({ path: '/params/offset', message: 'not offered to the agent' });
   if (agent && o?.type === 'export' && o?.params?.format === 'fcstd') errs.push({ path: '/params/format', message: 'not offered to the agent' }); // council C6
   if (agent && o?.type === 'modify_dimension' && typeOf(o.params) === 'object') check(o.params.value, defs.length, '/params/value', errs); // L13 T2
   if (agent && o?.type === 'delete_feature') errs.push({ path: '/type', message: 'not offered to the agent' }); // L13 T5 C2
-  if (agent && ['new_assembly', 'add_component', 'check_interference'].includes(o?.type)) errs.push({ path: '/type', message: 'not offered to the agent yet' }); // L15 T2, until T3
+  if (agent && o?.type === 'export' && typeOf(o.params) === 'object' && Object.hasOwn(o.params, 'component')) errs.push({ path: '/params/component', message: 'not offered to the agent' }); // L15 T3
+  if (agent === true && ['new_assembly', 'add_component', 'check_interference'].includes(o?.type)) errs.push({ path: '/type', message: 'not offered to the agent for a part' }); // L15 T2
   if (o?.status !== 'pending') errs.push({ path: '/status', message: 'must be pending in a proposal' });
   for (const k of ['result', 'verification', 'error']) if (o?.[k] != null) errs.push({ path: `/${k}`, message: 'set by the executor only' });
   return errs;

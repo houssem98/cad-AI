@@ -162,7 +162,13 @@ class KernelAdapter(Adapter):
     import_document = create_part  # the imported file starts the document's history
 
     def export_document(self, op):
-        part, _ = self._build(self._history(op))
+        history = self._history(op)
+        part, snapshots = self._build(history)
+        name = op["params"].get("component")
+        if name is not None:  # one component of an assembly, where it is placed (L15 T3)
+            if history[0]["type"] != "new_assembly" or name not in snapshots:
+                raise PreconditionFailed("document %s has no component %s" % (op["target"]["document"], name))
+            part = snapshots[name]
         if part is None:
             raise PreconditionFailed("the document has no solid to export")
         if not self.artifact_dir:
@@ -212,7 +218,8 @@ class KernelAdapter(Adapter):
             raise PreconditionFailed("document %s is a part, not an assembly" % op["target"]["document"])
         part, placed = self._build(history)
         names = list(placed)
-        pairs = [{"a": a, "b": b, "volume_mm3": (placed[a] & placed[b]).volume} for i, a in enumerate(names) for b in names[i + 1:]]
+        common = lambda x: x.volume if x is not None else 0.0  # imported solids with nothing in common intersect to None
+        pairs = [{"a": a, "b": b, "volume_mm3": common(placed[a] & placed[b])} for i, a in enumerate(names) for b in names[i + 1:]]
         return outcome("succeeded", result={"id": op["id"], "pairs": pairs, "volume_mm3": sum(x["volume_mm3"] for x in pairs)},
                        verification=_verification(part))
 
@@ -294,7 +301,7 @@ class KernelAdapter(Adapter):
             elif kind == "add_component":  # snapshots: component name -> its placed solid
                 solid, _ = self._build(o["copy"])
                 snapshots[p["name"]] = solid.moved(Pos(*(_mm(p["position"][k]) for k in "xyz")))
-                part = Compound(children=list(snapshots.values()))
+                part = Compound(children=[Compound(sh.wrapped) for sh in snapshots.values()])  # copies: a child cannot export alone
             elif kind == "import":
                 part, sketches = _read(p["artifact"]), {}
                 snapshots = {o["id"]: part}

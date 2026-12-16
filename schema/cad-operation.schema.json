@@ -76,7 +76,7 @@
       "modify_dimension": { "type": "object", "additionalProperties": false, "required": ["parameter", "value"], "properties": { "parameter": { "type": "string", "minLength": 1 }, "value": { "$ref": "#/$defs/coordinate" } } },
       "assign_material": { "type": "object", "additionalProperties": false, "required": ["material"], "properties": { "material": { "type": "string", "minLength": 1 } } },
       "inspect": { "type": "object", "additionalProperties": false, "properties": {} },
-      "export": { "type": "object", "additionalProperties": false, "required": ["format"], "properties": { "format": { "enum": ["step", "brep", "fcstd"] } } },
+      "export": { "type": "object", "additionalProperties": false, "required": ["format"], "properties": { "format": { "enum": ["step", "brep", "fcstd"] }, "component": { "type": "string", "minLength": 1 } } },
       "import": { "type": "object", "additionalProperties": false, "required": ["artifact"], "properties": { "artifact": { "type": "string", "minLength": 1 } } },
       "delete_feature": { "type": "object", "additionalProperties": false, "required": ["feature"], "properties": { "feature": { "type": "string", "minLength": 1 } } },
       "new_assembly": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "type": "string", "minLength": 1 } } },

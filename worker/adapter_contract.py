@@ -43,6 +43,7 @@ CASES = [
     {**_op(19, "add_component", {"name": "first", "part": "doc-contract", "position": {"x": _mm(0), "y": _mm(0), "z": _mm(0)}}), "target": {"document": "doc-contract-asm"}},
     {**_op(20, "add_component", {"name": "second", "part": "doc-contract-copy", "position": {"x": _mm(0), "y": _mm(0), "z": _mm(0)}}), "target": {"document": "doc-contract-asm"}},
     {**_op(21, "check_interference", {}), "target": {"document": "doc-contract-asm"}},
+    {**_op(22, "export", {"format": "step", "component": "second"}), "target": {"document": "doc-contract-asm"}},  # one component alone (L15 T3)
 ]
 
 
@@ -102,6 +103,10 @@ def check_adapter(adapter):
                 problems.append("%s: reported an export with no matching file" % label)
             if out.get("verification") is None:
                 problems.append("%s: reported an export with no re-import measurement" % label)
+        if claimed and case["type"] == "export" and case["params"].get("component") and out.get("status") == "succeeded":
+            v = out.get("verification") or {}
+            if (v.get("counts") or {}).get("solids") != 1 or volume is None or abs(v.get("volume_mm3", 0) - volume) > 1e-3 * volume:
+                problems.append("%s: exported component second is not one solid of the part's volume" % label)
         if claimed and case["type"] == "delete_feature" and out.get("status") == "succeeded":
             # a feature that is gone cannot be deleted again (L13 T5 C8)
             again = adapter.run({**copy.deepcopy(case), "id": case["id"] + "-again"})

@@ -95,7 +95,7 @@ export class Executor {
     return this.serial(() => this.look(docId));
   }
 
-  execute(proposal: any, ctx: { requestId: string; signal?: AbortSignal; agent?: boolean }): Promise<Outcome> {
+  execute(proposal: any, ctx: { requestId: string; signal?: AbortSignal; agent?: boolean | 'assembly' }): Promise<Outcome> {
     return this.serial(() => this.run(proposal, ctx));
   }
 
@@ -205,7 +205,7 @@ export class Executor {
     return this.worker.request({ kind: 'inspect', document: docId });
   }
 
-  private async run(proposal: any, ctx: { requestId: string; signal?: AbortSignal; agent?: boolean }): Promise<Outcome> {
+  private async run(proposal: any, ctx: { requestId: string; signal?: AbortSignal; agent?: boolean | 'assembly' }): Promise<Outcome> {
     const started = new Date().toISOString();
     const row: OpRow = { rowId: randomUUID(), opId: String(proposal?.id ?? ''), docId: String(proposal?.target?.document ?? '') };
     if (this.halted) return { operationId: row.rowId, status: 'failed', record: null, error: this.halted };
