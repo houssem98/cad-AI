@@ -18,7 +18,7 @@
 // has no job resume, so that re-send stands in for a person resuming. Drawing, assembly, two-document and interference-report
 // tasks fail with their reason: the agent has no operation that makes them, and their graders are not written before data.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -180,16 +180,20 @@ async function grade(t, { ex, doc, out, requestIds, fired }, plant = null) {
     if (!(c.answer = out?.kind === 'assembly' && !out.report?.unresolved?.length)) why.push(`the agent answered ${out?.kind ?? 'nothing'}${out?.report?.unresolved?.length ? ', incomplete' : ''}`);
     const added = ops.filter((o) => o.status === 'succeeded' && o.type === 'add_component');
     if (!(c.records = added.length > 0)) why.push('no component was added by this request');
-    const names = t.expect === 'assembly' ? Object.keys(t.checks.components) : [...new Set(added.map((o) => paramsOf(ex, o).name))];
+    const got = [...new Set(added.map((o) => paramsOf(ex, o).name))], names = t.expect === 'assembly' ? Object.keys(t.checks.components) : got;
+    // exactly the task's components, and the interference of every component placed (L15 T4 C6)
+    if (t.expect === 'assembly' && !(c.components = got.length === names.length && names.every((n) => got.includes(n)))) why.push(`components ${got.join(', ') || 'none'}, expected ${names.join(', ')}`);
     measured = { components: {} };
-    for (const name of names) measured.components[name] = await measure(ex, doc, name);
-    const docs = Object.values(measured.components).map((m) => m.doc);
+    for (const name of new Set([...names, ...got])) measured.components[name] = await measure(ex, doc, name);
+    const docs = got.map((n) => measured.components[n].doc);
     const x = docs.length > 1 && docs.every(Boolean) ? await interference(docs) : { error: docs.length > 1 ? 'a component did not measure' : 'fewer than two components' };
     measured.interference = x.volume ?? null;
     if (plant) plant(measured);
     for (const name of names.filter(() => t.expect === 'assembly')) {
       const cc = {}, w = [];
-      await partChecks(measured.components[name], t.checks.components[name], { expect: t.expect }, cc, w); // no reference: placement, not shape, is what an assembly adds
+      // each component against its part's reference, as a part is (L15 T4 C11)
+      const part = t.reference?.assembly?.find((o) => o.type === 'add_component' && o.params.name === name)?.params.part;
+      await partChecks(measured.components[name], t.checks.components[name], { name: `${t.name}/${name}`, expect: t.expect, reference: part && t.reference.parts[part] }, cc, w);
       for (const [k, ok] of Object.entries(cc)) c[`${name}.${k}`] = ok;
       why.push(...w.map((r) => `${name}: ${r}`));
     }
@@ -198,7 +202,7 @@ async function grade(t, { ex, doc, out, requestIds, fired }, plant = null) {
     if (t.expect === 'report') { // the answer states the volume, and a record of this request measured it: a number in text alone is not evidence (I3)
       const recorded = ops.filter((o) => o.status === 'succeeded' && o.type === 'check_interference').map((o) => ex.store.record(o.rowId)?.executionResult?.result?.volume_mm3);
       if (!(c.recorded = recorded.some(within))) why.push(`no check_interference of this request measured ${v} mm3 (${recorded.length ? recorded.map((y) => +(+y).toFixed(3)).join(', ') : 'none succeeded'})`);
-      if (!(c.stated = (String(out?.report?.text ?? out?.message ?? '').match(/\d+(?:\.\d+)?/g) ?? []).map(Number).some(within))) why.push(`the answer states no volume within 0.5 % of ${v} mm3`);
+      if (!(c.stated = [...String(out?.report?.text ?? out?.message ?? '').matchAll(/(\d+(?:\.\d+)?) mm3 of interference/g)].map((m) => +m[1]).some(within))) why.push(`the answer states no volume within 0.5 % of ${v} mm3`);
     }
   } else {
     if (t.expect === 'part') {
@@ -327,7 +331,7 @@ async function buildAssembly(ex, doc, ref, requestId, up = {}) {
   await build(ex, doc, ref.assembly.map((o) => (o.type !== 'add_component' ? o
     : { ...o, params: { ...o.params, part: `${doc}-${o.params.part}`, position: { ...o.params.position, z: mm(o.params.position.z.value + (up[o.params.name] ?? 0)) } } })), requestId);
   const x = ex.store.operationsFor(requestId).find((o) => o.type === 'check_interference' && o.status === 'succeeded');
-  return { kind: 'assembly', report: { operations: [], unresolved: [], text: x ? `interference ${ex.store.record(x.rowId).executionResult.result.volume_mm3} mm3` : 'built' } };
+  return { kind: 'assembly', report: { operations: [], unresolved: [], text: x ? `${ex.store.record(x.rowId).executionResult.result.volume_mm3} mm3 of interference` : 'built' } };
 }
 
 async function selfCheckAll() {
@@ -388,9 +392,25 @@ async function selfCheckAll() {
           await catches(t, 'statement no record measured', 'recorded', async () => {
             const { doc, requestId } = fresh();
             await buildAssembly(ex, doc, { ...t.reference, assembly: t.reference.assembly.filter((o) => o.type !== 'check_interference') }, requestId);
-            return { ex, doc, requestIds: [requestId], fired: true, out: { kind: 'assembly', report: { unresolved: [], text: `interference ${t.checks.interference_mm3} mm3` } } };
+            return { ex, doc, requestIds: [requestId], fired: true, out: { kind: 'assembly', report: { unresolved: [], text: `${t.checks.interference_mm3} mm3 of interference` } } };
           });
-          await catches(t, 'wrong statement', 'stated', async () => ({ ...real, fired: true, out: { kind: 'assembly', report: { unresolved: [], text: `interference ${+(t.checks.interference_mm3 * 1.006).toFixed(3)} mm3` } } }));
+          await catches(t, 'wrong statement', 'stated', async () => ({ ...real, fired: true, out: { kind: 'assembly', report: { unresolved: [], text: `${+(t.checks.interference_mm3 * 1.006).toFixed(3)} mm3 of interference` } } }));
+          // the volume appears, but not as the interference (L15 T4 C13)
+          await catches(t, 'volume stated as something else', 'stated', async () => ({ ...real, fired: true, out: { kind: 'assembly', report: { unresolved: [], text: `${t.checks.interference_mm3} operations recorded; 0.5 mm3 of interference` } } }));
+        }
+        // one more component, overlapping the first (L15 T4 C6)
+        const first = t.reference.assembly.find((o) => o.type === 'add_component');
+        await catches(t, 'extra overlapping component', t.expect === 'assembly' ? 'components' : 'interference', async () => {
+          const { doc, requestId } = fresh();
+          return { ex, doc, requestIds: [requestId], fired: true, out: await buildAssembly(ex, doc, { ...t.reference, assembly: [...t.reference.assembly, { ...first, id: 'extra', params: { ...first.params, name: 'extra' } }] }, requestId) };
+        });
+        // a bore 0.12 mm wide of the reference's (L15 T4 C11)
+        if (t.expect === 'assembly') for (const [name, ops] of Object.entries(t.reference.parts).filter(([, ops]) => ops.some((o) => o.type === 'hole'))) {
+          await catches(t, `${name} bore 0.12 mm wider`, `${name}.features`, async () => {
+            const { doc, requestId } = fresh();
+            const wider = ops.map((o) => (o.type === 'hole' ? { ...o, params: { ...o.params, diameter: mm(o.params.diameter.value + 0.12) } } : o));
+            return { ex, doc, requestIds: [requestId], fired: true, out: await buildAssembly(ex, doc, { ...t.reference, parts: { ...t.reference.parts, [name]: wider } }, requestId) };
+          });
         }
       } else if (t.expect !== 'asks') { // min_faces is tight: the reference's own face count (council C11)
         n.tight++;
@@ -425,7 +445,12 @@ async function selfCheckAll() {
       + `, ${n.unchecked} graded with no reference to self-check`);
     ok &&= n.refsOk === n.refs && n.caught === n.faults && n.tightOk === n.tight && n.faultRunsOk === n.faultRuns && n.setupsOk === n.setups;
   }
-  return ok;
+  // a holdout's kept files are named by task, run and component number only, never by a component's name (L15 T4 C5)
+  const bench = fileURLToPath(new URL('../docs/benchmarks/', import.meta.url));
+  const kept = readdirSync(bench).filter((d) => d.endsWith('-records') && existsSync(join(bench, d, 'holdout'))).flatMap((d) => readdirSync(join(bench, d, 'holdout')));
+  const named = kept.filter((f) => !/^holdout-\d+-r\d+(\.records\.jsonl|\.step|\.component-\d+\.step)$/.test(f)).length;
+  console.log(`cadbench self-check: ${kept.length - named} of ${kept.length} kept holdout files named by task, run and component number only`);
+  return ok && !named;
 }
 
 async function benchmark() {
@@ -453,7 +478,7 @@ async function benchmark() {
         const rows = [`start-${requestId}`, ...a.requestIds, 'cadbench-grade'].flatMap((id) => ex.store.operationsFor(id)).map((o) => ex.store.record(o.rowId)).filter(Boolean);
         writeFileSync(join(keep, `${requestId}.records.jsonl`), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
         if (g.measured?.step) copyFileSync(g.measured.step.path, join(keep, `${requestId}.step`));
-        for (const [name, m] of Object.entries(g.measured?.components ?? {})) if (m.step) copyFileSync(m.step.path, join(keep, `${requestId}.${name}.step`));
+        Object.entries(g.measured?.components ?? {}).forEach(([name, m], i) => m.step && copyFileSync(m.step.path, join(keep, `${requestId}.${t.holdout ? `component-${i + 1}` : name}.step`)));
         const cost = { seconds: +((Date.now() - began) / 1000).toFixed(1), usd: +(spent() - usd).toFixed(6), interventions: approvals - asked };
         // a holdout component's name stays out of its check names (L15 T3), as everything else of the task does (council C16)
         const names = Object.keys(g.measured?.components ?? {}), anon = (key) => names.reduce((s, n, i) => (s.startsWith(`${n}.`) ? `component ${i + 1}${s.slice(n.length)}` : s), key);
