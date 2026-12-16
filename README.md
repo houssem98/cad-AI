@@ -1,6 +1,6 @@
 # MechForge AI — Enterprise AI Mechanical Engineering Platform
 
-> **Not a status report.** This file describes the original prototype, and much of it never ran: there is no CAD application bridge, and the Overview, Text-to-CAD, Simulation and Verification Center screens were deleted in L10 because they showed work nothing had done, and the Reverse Engineering, Projects, Integrations and Administration screens because they showed only fixed samples. What runs and what each claim rests on is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
+> **Not a status report.** This file describes the original prototype, and much of it never ran: there is no CAD application bridge, and the Overview, Text-to-CAD, Simulation and Verification Center screens were deleted in L10 because they showed work nothing had done, and the Reverse Engineering, Projects, Integrations and Administration screens because they showed only fixed samples; L10 T8 brought them back as labelled samples, and L16 put real FEM jobs behind the Simulation screen. What runs and what each claim rests on is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
 
 MechForge AI is an enterprise-grade AI operating environment for mechanical engineers, CAD specialists, and engineering directors. Built to bridge generative AI with deterministic parametric CAD software (SOLIDWORKS, CATIA, Autodesk Fusion, Siemens NX, Onshape) and independent geometric verification kernels.
 
@@ -47,7 +47,7 @@ MechForge AI is an enterprise-grade AI operating environment for mechanical engi
    - Searchable corporate standards and material property citations (ASME, ISO, MMPDS).
 
 9. **Simulation Intelligence (FEA)**:
-   - Finished FEM jobs (CalculiX on a Gmsh mesh in FreeCAD), each with its material, loads, supports, mesh, solver versions, assumptions and beam-theory check; no contour maps, no safety factor.
+   - Finished FEM jobs (CalculiX on a Gmsh mesh in FreeCAD), each with its part, material, loads, supports, mesh, solver versions, assumptions, beam-theory comparison and safety factor against yield; only a box cantilever is solved, there is no screen to submit a job, and there are no contour maps.
 
 10. **Automation Studio**:
     - Node-based DAG workflow orchestration for headless CAD automation pipelines.

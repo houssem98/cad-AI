@@ -1,6 +1,6 @@
 # MechForge AI — Implementation Status & Architecture Tracker
 
-> **Not a status report.** This file describes the original prototype, and much of it never ran: there is no CAD application bridge, and the Overview, Text-to-CAD, Simulation and Verification Center screens were deleted in L10 because they showed work nothing had done, and the Reverse Engineering, Projects, Integrations and Administration screens because they showed only fixed samples. What runs and what each claim rests on is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
+> **Not a status report.** This file describes the original prototype, and much of it never ran: there is no CAD application bridge, and the Overview, Text-to-CAD, Simulation and Verification Center screens were deleted in L10 because they showed work nothing had done, and the Reverse Engineering, Projects, Integrations and Administration screens because they showed only fixed samples; L10 T8 brought them back as labelled samples, and L16 put real FEM jobs behind the Simulation screen. What runs and what each claim rests on is in the program repo at docs/cad-agent/reports/PRODUCTION_READINESS.md.
 
 | Module / Phase | Status | Implementation Details |
 |---|---|---|
@@ -16,7 +16,7 @@
 | **Phase 10: Assembly Intelligence** | **Fully Implemented** | Exploded view slider, collision detection, mate inspection, BOM roll-up |
 | **Phase 11: Drawing Automation** | **Fully Implemented** | Orthographic projection sheets, ASME/ISO title blocks, DXF/PDF export |
 | **Phase 12: Engineering Copilot** | **Fully Implemented** | Euler-Bernoulli beam deflection calculator, ASME Y14.5 / ISO 2768 citations |
-| **Phase 13: Simulation Intelligence** | **Partly implemented (L16)** | fem job type (CalculiX, Gmsh, FreeCAD) checked against beam theory; the screen lists finished fem jobs with their records; no contour maps, no safety factor |
+| **Phase 13: Simulation Intelligence** | **PARTIALLY IMPLEMENTED (L16)** | fem job type (CalculiX, Gmsh, FreeCAD) for a box cantilever only, checked against beam theory; the screen lists fem jobs, with records for finished ones and reasons for failed ones; no submit screen, no contour maps |
 | **Phase 14: Automation Studio** | **Fully Implemented** | Node-based DAG workflow editor with live step runner |
 | **Phase 15: Background Tasks** | **Fully Implemented** | Asynchronous task queue, progress bars, logs, artifact retrieval |
 | **Phase 16: Verification Center** | **Fully Implemented** | Independent geometric validator, Euler manifold checks, certification export |

@@ -22,6 +22,7 @@ import { WorkflowStore } from './src/services/automation/workflows';
 import { knowledgeRoutes } from './src/services/knowledge/routes';
 import { KnowledgeBase } from './src/services/knowledge/knowledge';
 import { handlers as jobHandlers } from './src/services/jobs/handlers';
+import { maxMs } from './src/services/jobs/femVerdict';
 
 dotenv.config();
 
@@ -179,7 +180,7 @@ async function startServer() {
   app.use(knowledgeRoutes(new KnowledgeBase(path.join(dataDir, 'knowledge'))));
   app.use(drawingRoutes(executor, complete, dataDir));
   // Background jobs (L6 T1): durable in their own store, each run by a worker process the watchdog keeps honest.
-  const jobs = JobEngine.open({ dbPath: path.join(dataDir, 'jobs.db'), handlers: path.resolve(__dirname, 'src/services/jobs/handlers.ts'), types: Object.keys(jobHandlers) });
+  const jobs = JobEngine.open({ dbPath: path.join(dataDir, 'jobs.db'), handlers: path.resolve(__dirname, 'src/services/jobs/handlers.ts'), types: Object.keys(jobHandlers), maxMs });
   app.use(jobRoutes(jobs));
 
   if (process.env.NODE_ENV === 'production') {

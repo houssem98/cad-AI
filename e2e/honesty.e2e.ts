@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { femVerdict } from '../src/services/jobs/femVerdict';
 import { servePlate } from './helpers';
 
 // Claims that no record backs: a live CAD connection, a kernel or verification result, a fabricated engine log.
@@ -60,23 +61,36 @@ async function seed(page: Page) {
   await list('**/api/workflows', [{ id: 'plate', name: 'Plate', version: 1, params: [{ name: 'length', unit: 'mm', default: 100 }],
     steps: [{ id: 'p', type: 'new_part', params: { name: 'plate' } }] }]);
   await list('**/api/jobs', [{ id: 'seed-1', type: 'text2cad', input: { request: 'Plate 100 x 60 x 5 mm' }, state: 'RUNNING', result: null, error: null,
-    createdAt: new Date().toISOString() }, FEM_DONE, FEM_FAILED]);
+    createdAt: new Date().toISOString() }, FEM_DONE, FEM_FAILED, FEM_REFUSED, FEM_RUNNING, FEM_UNCHECKED]);
 }
 
-// L16 T3: a FEM job as the fem job type finishes one (L16 T2's cantilever, trimmed), and one it refused.
+// L16 T3: a FEM job as the fem job type finishes one (L16 T2's cantilever, trimmed), and one it refused. L16 T4 C13: the finished one is
+// what the job type's own verdict makes of the solver's record, so the seed cannot drift from what a real job stores.
 const row = (size_mm: number, nodes: number, tetra: number, q: number, tip: number, s: number) => ({ size_mm, nodes, tetra, order: 2, quality: { min: q, mean: 0.78 },
   solved: true, tip_deflection_mm: tip, mid_span_stress_MPa: [{ side: 'z-min', value: -s }, { side: 'z-max', value: s }] });
-const FEM_DONE = { id: 'seed-fem', type: 'fem', input: { step: 'beam.step' }, state: 'COMPLETED', error: null, createdAt: new Date().toISOString(), result: {
-  units: { length: 'mm', force: 'N', stress: 'MPa' }, material: { name: 'steel', E_MPa: 210000, nu: 0.3 },
+const I = (10 * 10 ** 3) / 12;
+const RAW = { part: { path: 'beam.step', sha256: 'c0ffee'.repeat(10) + 'beef', volume_mm3: 10000, bbox_mm: { min: [0, 0, 0], max: [100, 10, 10] } },
+  units: { length: 'mm', force: 'N', stress: 'MPa' }, material: { name: 'steel', E_MPa: 210000, nu: 0.3, yield_MPa: 250 },
   constraints: [{ type: 'fixed', side: 'x-min', faces: ['Face1'] }], loads: [{ type: 'force', side: 'x-max', N: 100, direction: '-z', faces: ['Face2'] }],
   mesh: [row(4, 2356, 1131, 0.392, 0.190294, 30.003), row(2.5, 6581, 3564, 0.393, 0.190424, 30.0), row(1.5, 25651, 15543, 0.338, 0.190557, 30.0)],
   solver: { name: 'CalculiX', version: '2.22', mesher: 'Gmsh 4.15.0', cad: 'FreeCAD 1.1.4' },
   assumptions: ['linear elastic material, small displacements, static load', 'no safety factor is applied: the stresses are as computed'],
-  analytic: { case: 'cantilever', tip_deflection_mm: 0.190476, mid_span_stress_MPa: 30, formulas: ['tip deflection = F·L³/(3·E·I)'], deflection_error_pct: 0.04,
-    stress_error_pct: [0, 0], within: true },
-  convergence: { solved: [true, true, true], deflection_change_pct: 0.07 }, artifact: { kind: 'frd', path: 'x.frd', sha256: 'a', bytes: 1 } } };
-const FEM_FAILED = { id: 'seed-fem-failed', type: 'fem', input: { step: 'beam.step' }, state: 'FAILED', createdAt: new Date().toISOString(),
+  analytic: { case: 'cantilever', L_mm: 100, b_mm: 10, h_mm: 10, I_mm4: I, tip_deflection_mm: (100 * 100 ** 3) / (3 * 210000 * I),
+    mid_span_stress_MPa: (6 * 100 * 50) / (10 * 10 ** 2), formulas: ['tip deflection = F·L³/(3·E·I)'] },
+  artifact: { kind: 'frd', path: 'x.frd', sha256: 'a', bytes: 1 } };
+const verdict = femVerdict(RAW);
+if (!verdict.verified) throw new Error(`the FEM seed does not pass the job type's verdict: ${verdict.error?.message}`);
+const at = new Date().toISOString();
+const FEM_DONE = { id: 'seed-fem', type: 'fem', input: { step: 'beam.step' }, state: 'COMPLETED', error: null, createdAt: at, result: verdict.result };
+const FEM_FAILED = { id: 'seed-fem-failed', type: 'fem', input: { step: 'beam.step' }, state: 'FAILED', createdAt: at,
   result: { ...FEM_DONE.result, material: { name: 'unchecked alloy', E_MPa: 1, nu: 0.3 } }, error: { code: 'verification_failed', message: 'no' } };
+// C12: a refused job and a running one are each named, with no numbers. C13: a job marked finished whose record beam theory does not
+// back (a hand-edited or older row) shows nothing.
+const FEM_REFUSED = { id: 'seed-fem-refused', type: 'fem', input: { step: 'heavy.step' }, state: 'FAILED', createdAt: at, result: null,
+  error: { code: 'unsupported', message: 'beam theory puts 600.0 MPa at the fixed end, at or above the material\'s yield 250 MPa' } };
+const FEM_RUNNING = { id: 'seed-fem-running', type: 'fem', input: { step: 'running.step' }, state: 'RUNNING', createdAt: at, result: null, error: null };
+const FEM_UNCHECKED = { id: 'seed-fem-unchecked', type: 'fem', input: { step: 'off.step' }, state: 'COMPLETED', createdAt: at, error: null,
+  result: { ...FEM_DONE.result, material: { ...RAW.material, name: 'unbacked alloy' }, analytic: { ...FEM_DONE.result.analytic, within: false } } };
 
 test('every module screen claims nothing that no record backs, and a screen of fixed samples says so', async ({ page }) => {
   await seed(page);
@@ -97,6 +111,15 @@ test('every module screen claims nothing that no record backs, and a screen of f
   for (const t of ['steel', 'E 210000 MPa', 'ν 0.3', '100 N', 'x-min', 'CalculiX 2.22', 'Gmsh 4.15.0', '0.190557 mm', '0.190476 mm', '+0.04 %', '0.07 %',
     'no safety factor is applied: the stresses are as computed', 'F·L³/(3·E·I)']) await expect(sim.getByText(t, { exact: false }).first(), t).toBeVisible();
   await expect(sim.getByText('unchecked alloy')).toHaveCount(0);
+  // L16 T4: what beam theory does and does not check (C4), the part it read (C7), yield (C3), and the jobs with no result (C12, C13).
+  for (const t of ['Compared with beam theory (cantilever) on the same inputs', 'L 100 × b 10 × h 10 mm', 'I 833.3 mm⁴', 'sha256 c0ffeec0ffeec0ff',
+    'yield 250 MPa', 'root stress 60.0 MPa', 'safety factor 4.17']) await expect(sim.getByText(t, { exact: false }).first(), t).toBeVisible();
+  await expect(sim.getByTestId('fem-not-checked')).toContainText('Not checked: that the material values belong to the named material');
+  await expect(sim.getByTestId('fem-not-checked')).toContainText('that the inputs were meant in mm, N and MPa');
+  await expect(sim.getByTestId('fem-running')).toHaveText('running.step: running, no result yet');
+  await expect(sim.getByTestId('fem-failed')).toHaveCount(2);
+  await expect(sim.getByTestId('fem-failed').filter({ hasText: 'heavy.step' })).toContainText('unsupported: beam theory puts 600.0 MPa');
+  await expect(sim.getByText('unbacked alloy')).toHaveCount(0);
   await expect(sim.getByText(/Factor of Safety|Von Mises|Re-Run FEA|Code_Aster/)).toHaveCount(0);
   // At the default inputs (3500 N, 80 mm, 50 × 10 mm) the tip deflects 2.08 mm, more than L/200 = 0.4 mm.
   await nav.getByRole('button', { name: 'Engineering Copilot', exact: true }).click();
