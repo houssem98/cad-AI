@@ -37,7 +37,7 @@ Phases come from `docs/roadmap/MECAGENT_ROADMAP.md` (a frozen copy of the human'
 - [x] L13 Design intent. ledger: `docs/loops/L13_DESIGN_INTENT.md` · needs: L11. · budget 12 ticks or $5 · `docs/roadmap/FREECAD_ROADMAP.md#2.3 Feature-tree reasoning`
 - [x] L14 CADBench. ledger: `docs/loops/L14_CADBENCH.md` · needs: L12, L13. · budget 12 ticks or $15 ($30 until the human halved it on 2026-11-23, L10 T1(d)) · `docs/roadmap/FREECAD_ROADMAP.md#4. Build a benchmark that can actually beat MecAgent`
 - [ ] L15 Assembly. ledger: `docs/loops/L15_ASSEMBLY.md` · needs: L14. · budget 12 ticks or $10 · `docs/roadmap/FREECAD_ROADMAP.md#4.2 Assembly intelligence`
-- [ ] L16 FEM. ledger: `docs/loops/L16_FEM.md` · needs: L14. · budget 12 ticks or $5 · `docs/roadmap/FREECAD_ROADMAP.md#4.3 Engineering simulation`
+- [x] L16 FEM. ledger: `docs/loops/L16_FEM.md` · needs: L14. · budget 12 ticks or $5 · `docs/roadmap/FREECAD_ROADMAP.md#4.3 Engineering simulation`
 - [ ] L17 TechDraw. ledger: `docs/loops/L17_TECHDRAW.md` · needs: L14. · budget 12 ticks or $10 · `docs/roadmap/FREECAD_ROADMAP.md#4.1 Drawing intelligence`
 - [ ] L18 Feature ops. ledger: `docs/loops/L18_FEATURE_OPS.md` · needs: L14. · budget 25 ticks or $5 · `docs/roadmap/FREECAD_ROADMAP.md#2.1 Typed CAD IR`
 - [ ] L19 Parameters. ledger: `docs/loops/L19_PARAMETERS.md` · needs: L18. · budget 15 ticks or $3 · `docs/roadmap/FREECAD_ROADMAP.md#2.2 Constraint solver intelligence`
