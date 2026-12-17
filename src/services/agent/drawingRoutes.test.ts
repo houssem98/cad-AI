@@ -65,6 +65,20 @@ describe('drawing routes', { timeout: 180000 }, () => {
     expect((await call('GET', '/api/documents/ghost/drawing.dxf')).status).toBe(404);
   });
 
+  it('answers unsupported for a format the drawing was not written in, as FreeCAD writes DXF only (L17 T2)', async () => {
+    const real = ex.drawing.bind(ex);
+    ex.drawing = async (id) => { const out = await real(id); return { ...out, files: { dxf: out.files!.dxf } }; };
+    try {
+      expect((await call('GET', '/api/documents/src/drawing.dxf')).status).toBe(200);
+      for (const fmt of ['svg', 'pdf']) {
+        const r = await call('GET', `/api/documents/src/drawing.${fmt}`);
+        expect([r.status, JSON.parse(r.text).error], fmt).toEqual([422, { code: 'unsupported', message: `this drawing has no ${fmt}; it was written as dxf` }]);
+      }
+    } finally {
+      ex.drawing = real;
+    }
+  });
+
   it('builds an uploaded DXF into a part the kernel checks against the drawing', async () => {
     const dxf = await call('GET', '/api/documents/src/drawing.dxf');
     const out = await call('POST', '/api/drawings/read', { name: 'plate.dxf', base64: Buffer.from(dxf.text, 'latin1').toString('base64'), document: 'from-drawing' });

@@ -20,6 +20,16 @@ const exits = (exe: string, env: object, ms: number) => new Promise<boolean>((re
   p.on('exit', () => { clearTimeout(t); resolve(true); });
 });
 const running = () => execFileSync('tasklist', ['/FI', 'IMAGENAME eq cad-AI.exe', '/NH'], { encoding: 'utf8' }).includes('cad-AI.exe');
+// A launch that quits at once failed under load and passed alone (L16 T5, L17 T1, L17 T2): name what ran before each launch, so
+// the next failure tells another instance holding the single-instance lock from a crash.
+const before = (n: number) => console.log(`cad-AI.exe before launch ${n}: ${execFileSync('tasklist', ['/FI', 'IMAGENAME eq cad-AI.exe', '/NH'], { encoding: 'utf8' }).trim()}`);
+// No other copy ran and no lock line was printed (L17 T2 gate 3): Chromium's log (ELECTRON_ENABLE_LOGGING) and the exit code say why it quit.
+const launch = async (n: number, exe: string, env: object) => {
+  before(n);
+  const a = await electron.launch({ executablePath: exe, env: { ...env, ELECTRON_ENABLE_LOGGING: '1' } as Record<string, string> });
+  a.process().once('exit', (code, signal) => console.log(`cad-AI launch ${n} exited: code ${code}, signal ${signal}`));
+  return a;
+};
 const stops = async () => { for (let i = 0; i < 20 && running(); i++) await new Promise((r) => setTimeout(r, 500)); return !running(); };
 const registered = () => {
   try { return execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', '/s', '/f', 'cad-AI', '/d'], { encoding: 'utf8' }).includes('cad-AI'); }
@@ -50,7 +60,7 @@ test('the installer installs an app that builds a part over its own local server
     execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process cad-AI -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*\\${basename(dir)}\\cad-AI.exe' } | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0`]);
     expect(await stops(), 'the copy the installer started is still running').toBe(true);
 
-    app = await electron.launch({ executablePath: exe, env: env as Record<string, string> });
+    app = await launch(1, exe, env);
     expect(await app.evaluate(({ app: a }) => a.getPath('userData'))).toMatch(/[\\/]cad-AI$/); // council X15
     const win = await app.firstWindow();
     await expect(win).toHaveTitle(/MechForge AI/, { timeout: 120_000 });
@@ -72,7 +82,7 @@ test('the installer installs an app that builds a part over its own local server
 
     // Another program on the port: the window says so instead of showing it, and the app stays open (council X16).
     blocker = createServer((_q, r) => r.end('<title>someone else</title>')).listen(Number(PORT), '127.0.0.1');
-    app = await electron.launch({ executablePath: exe, env: env as Record<string, string> });
+    app = await launch(2, exe, env);
     await expect(await app.firstWindow()).toHaveTitle('cad-AI could not start', { timeout: 120_000 });
   } finally {
     await app?.close();

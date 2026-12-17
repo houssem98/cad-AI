@@ -13,6 +13,7 @@ let win;
 
 // One instance per data folder: a second server would close the first one's running operations as crashed (council X2).
 if (!app.requestSingleInstanceLock()) {
+  console.error(`cad-AI: another copy holds ${app.getPath('userData')}; this one quits`);
   app.quit();
 } else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -37,5 +38,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { console.error('cad-AI: every window closed; quitting'); app.quit(); });
+// L17 T2: the installed smoke test saw this app quit with code 0 at launch, with no lock line; these name the path it took.
+app.on('before-quit', () => console.error('cad-AI: before-quit'));
+app.on('child-process-gone', (_e, d) => console.error(`cad-AI: child process gone ${JSON.stringify(d)}`));
+app.on('render-process-gone', (_e, _w, d) => console.error(`cad-AI: renderer gone ${JSON.stringify(d)}`));
 app.on('will-quit', () => server?.kill());

@@ -251,6 +251,51 @@ def _edge_list(shape, feature):
     return out
 
 
+# A drawing's views (L17 T2): the viewer's direction from the part and the sheet's x direction, as drawing.py's for the kernel.
+VIEWS = {"front": ((0, -1, 0), (1, 0, 0)), "top": ((0, 0, 1), (1, 0, 0)), "right": ((1, 0, 0), (0, 1, 0)), "iso": ((1, -1, 1), (1, 1, 0))}
+GAP = 25.0  # mm between views on a 1:1 sheet
+
+
+def _items(get):
+    """Every item a TechDraw view gives by index (getEdgeByIndex, getVertexByIndex), which raise past the last one."""
+    out = []
+    while True:
+        try:
+            out.append(get(len(out)))
+        except ValueError:
+            return out
+
+
+def _ends(view, axis):
+    """The view's two vertices furthest apart along the sheet's x or y, as TechDraw references."""
+    vs = sorted(enumerate(_items(view.getVertexByIndex)), key=lambda iv: getattr(iv[1].Point, axis))
+    return ["Vertex%d" % vs[0][0], "Vertex%d" % vs[-1][0]]
+
+
+def _dxf_dimensions(path, centres):
+    """TechDraw's DXF writer puts both points of a diameter dimension at the circle's centre, so a reader measures 0, and writes
+    Ø as UTF-8 in a file that declares code page 1252 (L17 T1). Move the points to the circle's ends, write Ø as DXF's %%c, and
+    return each dimension's text by its layer, which the writer names after the dimension."""
+    t = Path(path).read_bytes().replace("⌀".encode(), b"%%c").decode("latin-1").split("\n")
+    texts, i = {}, 0
+    while i < len(t) - 1:
+        if t[i].strip() != "0" or t[i + 1].strip() != "DIMENSION":
+            i += 2
+            continue
+        j, at = i + 2, {}
+        while t[j].strip() != "0":
+            at.setdefault(t[j].strip(), j + 1)
+            j += 2
+        texts[t[at["8"]].strip()] = t[at["1"]].strip()
+        if int(t[at["70"]]) & 7 == 3:
+            x, y = float(t[at["10"]]), float(t[at["20"]])
+            r = centres[(round(x, 3), round(y, 3))] / 2
+            t[at["10"]], t[at["15"]] = "%.9f" % (x - r), "%.9f" % (x + r)
+        i = j
+    Path(path).write_bytes("\n".join(t).encode("latin-1"))
+    return texts
+
+
 class FreeCADAdapter(Adapter):
     def __init__(self, artifact_dir=None):
         # document id -> {"doc": FreeCAD document, "body": its Body, "objects": {operation id: object},
@@ -686,6 +731,69 @@ class FreeCADAdapter(Adapter):
         finally:
             App.closeDocument(scratch.Name)
         return {"glb": base64.b64encode(data).decode("ascii"), "bytes": len(data)}
+
+    def draw_document(self, document, folder):
+        """A TechDraw page of a copy of the document's solid in a scratch document, as tessellate's: three third-angle views and
+        an isometric at 1:1, the size and each hole along Z dimensioned by TechDraw on the views, written by TechDraw's own DXF
+        writer (L17 T1). Only DXF: SVG and PDF need FreeCAD's GUI. No hidden lines: the writer would draw them like visible
+        ones on the view's layer. A hole with no circle in the top view is listed as not dimensioned."""
+        import TechDraw
+        d = self.docs.get(document)
+        shape = self._shape(d) if d else None
+        if shape is None:
+            raise PreconditionFailed("the document has no solid to draw")
+        bb = shape.BoundBox
+        sx, sy, sz = bb.XLength, bb.YLength, bb.ZLength
+        holes = [h for h in _measure(shape)["hole_list"] if h["direction"] == [0, 0, 1]]
+        fx, fy = sx / 2 + GAP, sz / 2 + GAP
+        at = {"front": (fx, fy), "top": (fx, fy + sz / 2 + GAP + sy / 2), "right": (fx + sx / 2 + GAP + sy / 2, fy),
+              "iso": (fx + sx / 2 + 2 * GAP + sy + bb.DiagonalLength / 2, fy + sz / 2 + GAP + sy / 2)}
+        scratch = App.newDocument()
+        try:
+            part = scratch.addObject("Part::Feature", "Part")
+            part.Shape = shape.copy()
+            page = scratch.addObject("TechDraw::DrawPage", "Page")
+            page.Template = scratch.addObject("TechDraw::DrawSVGTemplate", "Template")
+            page.Template.Template = os.path.join(App.getResourceDir(), "Mod", "TechDraw", "Templates", "ISO", "A3_Landscape_blank.svg")
+            views = {}
+            for name, (direction, across) in VIEWS.items():
+                v = views[name] = scratch.addObject("TechDraw::DrawViewPart", name)
+                page.addView(v)
+                v.Source, v.Direction, v.XDirection = [part], App.Vector(*direction), App.Vector(*across)
+                v.ScaleType, v.Scale, v.X, v.Y = "Custom", 1.0, *at[name]
+            scratch.recompute()
+            front, top = views["front"], views["top"]
+            wanted = [("length", sx, "DistanceX", front, _ends(front, "x")), ("height", sz, "DistanceY", front, _ends(front, "y")),
+                      ("width", sy, "DistanceY", top, _ends(top, "y"))]
+            circles = [(i, e.Curve) for i, e in enumerate(_items(top.getEdgeByIndex)) if isinstance(e.Curve, Part.Circle)]
+            centres, undimensioned = {}, []
+            for n, h in enumerate(holes, 1):
+                x, y = h["point"][0] - bb.Center.x, h["point"][1] - bb.Center.y
+                i = next((i for i, c in circles if abs(c.Radius * 2 - h["diameter"]) < 1e-6 and abs(c.Center.x - x) < 1e-6 and abs(c.Center.y - y) < 1e-6), None)
+                if i is None:
+                    undimensioned.append(h)
+                    continue
+                wanted.append(("hole_%d" % n, h["diameter"], "Diameter", top, ["Edge%d" % i]))
+                centres[(round(top.X.Value + x, 3), round(top.Y.Value + y, 3))] = h["diameter"]
+            dims = []
+            for name, value, kind, view, refs in wanted:
+                dim = scratch.addObject("TechDraw::DrawViewDimension", name)
+                dim.Type, dim.References2D = kind, [(view, r) for r in refs]
+                page.addView(dim)
+                dims.append((dim, value))
+            scratch.recompute()
+            for dim, value in dims:
+                if abs(dim.getRawValue() - value) > 1e-6:
+                    raise VerificationFailed("the drawing's %s reads %s mm, the model's is %s mm" % (dim.Name, dim.getRawValue(), value))
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            path = str(Path(folder) / "drawing.dxf")
+            TechDraw.writeDXFPage(page, path)
+            texts = _dxf_dimensions(path, centres)
+            report = [{"name": "hole" if dim.Name.startswith("hole") else dim.Name, "value": dim.getRawValue(),
+                       "label": texts[dim.Name].replace("%%c", "Ø")} for dim, _ in dims]
+        finally:
+            App.closeDocument(scratch.Name)
+        return {"views": list(VIEWS), "dimensions": report, "files": {"dxf": path}, "undimensioned_holes": undimensioned}
 
     def inspect_geometry(self, op):
         d = self.docs.get(op["target"]["document"])

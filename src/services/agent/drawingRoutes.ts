@@ -59,7 +59,9 @@ export function drawingRoutes(executor: Executor, complete: Complete, dataDir: s
     try {
       const out = await executor.drawing(id);
       if (out.status !== 'succeeded') return res.status(out.status === 'unsupported' ? 422 : 500).json({ error: out.error });
-      res.type(TYPES[fmt]).sendFile(out.files![fmt]);
+      const file = out.files![fmt]; // FreeCAD writes DXF only: its SVG and PDF need its GUI (L17 T1)
+      if (!file) return fail(res, 422, 'unsupported', `this drawing has no ${fmt}; it was written as ${Object.keys(out.files!).join(', ')}`);
+      res.type(TYPES[fmt]).sendFile(file);
     } catch (e) {
       fail(res, 500, 'kernel_error', (e as Error).message);
     }
